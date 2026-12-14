@@ -51,5 +51,11 @@ go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token <设备Token
 ```
 `-auto-approve-sessions` 仅供本地模拟器联调，真实电视不会自动批准。模拟器会记录遥控命令，不会控制真实电视。
 
+另开一个 PowerShell 窗口执行端到端冒烟测试：
+```powershell
+.\\scripts\\test-control-session.ps1 -ApiBase http://localhost:8080
+```
+脚本会提示登录并选择设备，等待模拟器批准会话，发送一次 `enter` 指令，然后结束会话。也可以不使用模拟器自动批准参数，在真实电视上手动点击允许后完成测试。
+
 ## Android TV
 使用 Android Studio 打开 tv-app，等待 Gradle Sync 后构建 app 模块。设备兼容性需要逐台测试。
