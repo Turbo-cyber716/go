@@ -26,7 +26,10 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 		isCurrent := s.connections[deviceID] == nil
 		s.connectionsMu.Unlock()
 		_ = conn.Close()
-		if isCurrent { _, _ = s.db.Exec("UPDATE tv_devices SET status = 'offline' WHERE id = ?", deviceID) }
+		if isCurrent {
+			_, _ = s.db.Exec("UPDATE tv_devices SET status = 'offline' WHERE id = ?", deviceID)
+			_, _ = s.db.Exec("UPDATE control_sessions SET status = 'ended', ended_at = UTC_TIMESTAMP(), end_reason = 'device_disconnected' WHERE device_id = ? AND status IN ('requested','approved','active')", deviceID)
+		}
 	}()
 	_, _ = s.db.ExecContext(r.Context(), "UPDATE tv_devices SET status = 'online', last_seen_at = UTC_TIMESTAMP() WHERE id = ?", deviceID)
 
