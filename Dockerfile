@@ -9,10 +9,8 @@ RUN npm run generate
 
 FROM golang:1.23-alpine AS server-build
 WORKDIR /src/server
-COPY server/go.mod server/go.sum ./
-RUN go mod download
 COPY server/ ./
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o /out/tcl-remote-care ./cmd/server
+RUN go mod tidy && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o /out/tcl-remote-care ./cmd/server
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates
