@@ -36,7 +36,7 @@ func (s *Server) sendDeviceCommand(w http.ResponseWriter, r *http.Request) {
 	if !owned { writeError(w, http.StatusNotFound, "device_not_found"); return }
 	var activeSession bool
 	if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(
-		SELECT 1 FROM control_sessions WHERE device_id = ? AND user_id = ? AND status = 'active'
+		SELECT 1 FROM control_sessions WHERE device_id = ? AND user_id = ? AND status = 'active' AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)
 	)`, deviceID, claims.UserID).Scan(&activeSession); err != nil {
 		writeError(w, http.StatusInternalServerError, "session_check_failed")
 		return
