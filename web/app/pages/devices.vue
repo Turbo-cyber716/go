@@ -3,93 +3,91 @@ const config = useRuntimeConfig()
 const token = ref('')
 const code = ref('')
 const devices = ref<any[]>([])
+const selectedId = ref<number | null>(null)
 const loading = ref(false)
+const sending = ref(false)
 const message = ref('')
 const errorMessage = ref('')
+const lastCommand = ref('')
 
 const headers = computed(() => ({ Authorization: `Bearer ${token.value}` }))
-
+const selectedDevice = computed(() => devices.value.find(device => device.id === selectedId.value) || null)
 const loadDevices = async () => {
   if (!token.value) return
   loading.value = true
   errorMessage.value = ''
   try {
-    const result = await $fetch<{ items: any[] }>('/api/v1/devices', {
-      baseURL: config.public.apiBase,
-      headers: headers.value,
-    })
+    const result = await $fetch<{ items: any[] }>('/api/v1/devices', { baseURL: config.public.apiBase, headers: headers.value })
     devices.value = result.items
+    if (!devices.value.some(device => device.id === selectedId.value)) selectedId.value = devices.value[0]?.id ?? null
   } catch (error: any) {
     errorMessage.value = error?.data?.error || '设备列表加载失败'
-  } finally {
-    loading.value = false
-  }
+  } finally { loading.value = false }
 }
-
 const bindDevice = async () => {
-  message.value = ''
-  errorMessage.value = ''
+  message.value = ''; errorMessage.value = ''
   try {
-    await $fetch('/api/v1/devices/pair', {
-      baseURL: config.public.apiBase,
-      method: 'POST',
-      headers: headers.value,
-      body: { code: code.value.trim() },
-    })
-    code.value = ''
-    message.value = '绑定成功，正在刷新设备列表。'
-    await loadDevices()
-  } catch (error: any) {
-    errorMessage.value = error?.data?.error || '绑定失败，请检查配对码是否有效。'
-  }
+    await $fetch('/api/v1/devices/pair', { baseURL: config.public.apiBase, method: 'POST', headers: headers.value, body: { code: code.value.trim() } })
+    code.value = ''; message.value = '绑定成功。'; await loadDevices()
+  } catch (error: any) { errorMessage.value = error?.data?.error || '绑定失败，请检查配对码是否有效。' }
 }
-
+const sendCommand = async (command: string) => {
+  if (!selectedDevice.value || selectedDevice.value.status !== 'online' || sending.value) return
+  sending.value = true; errorMessage.value = ''; lastCommand.value = command
+  try {
+    await $fetch(`/api/v1/devices/${selectedDevice.value.id}/commands`, {
+      baseURL: config.public.apiBase, method: 'POST', headers: headers.value, body: { command },
+    })
+    message.value = `指令已发送：${command}`
+  } catch (error: any) {
+    errorMessage.value = error?.data?.error || '指令发送失败'
+    if (error?.data?.error === 'device_offline') await loadDevices()
+  } finally { sending.value = false }
+}
+const logout = () => { localStorage.removeItem('tclrc_access_token'); navigateTo('/login') }
 onMounted(() => {
   token.value = localStorage.getItem('tclrc_access_token') || ''
-  if (!token.value) {
-    navigateTo('/login')
-    return
-  }
+  if (!token.value) { navigateTo('/login'); return }
   loadDevices()
 })
 </script>
 
 <template>
   <main class="page">
-    <header><a href="/">TCL Remote Care</a><span>设备管理</span></header>
-    <section class="intro">
-      <p class="eyebrow">YOUR DEVICES</p>
-      <h1>电视设备</h1>
-      <p>绑定并查看已接入的 Android TV。设备上线后会自动更新连接状态。</p>
-    </section>
-    <section class="pair card">
-      <div><h2>绑定新电视</h2><p>在电视端打开 TCL Remote Care，获取 6 位配对码。</p></div>
-      <form @submit.prevent="bindDevice">
-        <input v-model="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位配对码" required>
-        <button :disabled="code.trim().length !== 6">绑定设备</button>
-      </form>
-    </section>
-    <p v-if="message" class="success">{{ message }}</p>
-    <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+    <header><a href="/">TCL Remote Care</a><nav><span>设备管理</span><button class="logout" @click="logout">退出</button></nav></header>
+    <section class="intro"><p class="eyebrow">YOUR DEVICES</p><h1>电视设备</h1><p>绑定设备并通过网页发送基础遥控指令。</p></section>
+    <section class="pair card"><div><h2>绑定新电视</h2><p>在电视端打开 TCL Remote Care，获取 6 位配对码。</p></div><form @submit.prevent="bindDevice"><input v-model="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位配对码" required><button :disabled="code.trim().length !== 6">绑定设备</button></form></section>
+    <p v-if="message" class="success">{{ message }}</p><p v-if="errorMessage" class="error">{{ errorMessage }}</p>
     <section class="list-head"><h2>已绑定设备</h2><button class="refresh" @click="loadDevices">刷新</button></section>
     <p v-if="loading" class="muted">正在加载设备…</p>
-    <div v-else-if="!devices.length" class="empty card">还没有绑定电视。请先在电视端安装并打开 APK。</div>
-    <section v-else class="devices">
-      <article v-for="device in devices" :key="device.id" class="card device">
-        <div class="device-top"><h3>{{ device.device_name }}</h3><span :class="['status', device.status]">{{ device.status === 'online' ? '在线' : '离线' }}</span></div>
-        <p>{{ [device.manufacturer, device.model].filter(Boolean).join(' · ') || 'Android TV' }}</p>
-        <small>Android {{ device.android_version || '未知版本' }} · App {{ device.app_version || '未知版本' }}</small>
-      </article>
+    <div v-else-if="!devices.length" class="empty card">还没有绑定电视。当前版本需先在电视端完成注册和配对。</div>
+    <section v-else class="workspace">
+      <div class="devices">
+        <button v-for="device in devices" :key="device.id" class="card device" :class="{ active: selectedId === device.id }" @click="selectedId = device.id">
+          <span class="device-line"><strong>{{ device.device_name }}</strong><i :class="['status', device.status]">{{ device.status === 'online' ? '在线' : '离线' }}</i></span>
+          <small>{{ [device.manufacturer, device.model].filter(Boolean).join(' · ') || 'Android TV' }}</small>
+          <small>Android {{ device.android_version || '未知' }} · App {{ device.app_version || '未知' }}</small>
+        </button>
+      </div>
+      <section v-if="selectedDevice" class="remote card">
+        <div class="remote-heading"><div><p class="eyebrow">REMOTE CONTROL</p><h2>{{ selectedDevice.device_name }}</h2></div><span :class="['status', selectedDevice.status]">{{ selectedDevice.status === 'online' ? '在线' : '离线' }}</span></div>
+        <p class="muted">基础按键联调。设备在线后即可发送；当前 Windows 模拟器会记录按键，不会操作真实电视。</p>
+        <div class="dpad">
+          <button class="key up" :disabled="selectedDevice.status !== 'online' || sending" aria-label="上" @click="sendCommand('up')">↑</button>
+          <button class="key left" :disabled="selectedDevice.status !== 'online' || sending" aria-label="左" @click="sendCommand('left')">←</button>
+          <button class="key enter" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('enter')">OK</button>
+          <button class="key right" :disabled="selectedDevice.status !== 'online' || sending" aria-label="右" @click="sendCommand('right')">→</button>
+          <button class="key down" :disabled="selectedDevice.status !== 'online' || sending" aria-label="下" @click="sendCommand('down')">↓</button>
+        </div>
+        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('back')">返回</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('home')">主页</button></div>
+        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_down')">音量 −</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('mute')">静音</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_up')">音量 +</button></div>
+        <p class="remote-hint">{{ selectedDevice.status === 'online' ? (sending ? '正在发送指令…' : (message || '选择按键开始测试')) : '设备离线，遥控按键已禁用' }}</p>
+      </section>
     </section>
-    <footer>远程画面仅在控制会话获得电视端授权后启动。</footer>
+    <footer>远程画面仅在控制会话获得电视端授权后启动。真实电视按键执行能力取决于 Android 系统权限和设备厂商限制。</footer>
   </main>
 </template>
 
 <style scoped>
-.page{width:min(960px,calc(100% - 40px));margin:auto;min-height:100vh;color:#f5f7fb;font-family:Inter,"Segoe UI",sans-serif}
-header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #272d39;color:#9ca9bb;font-size:13px}
-header a{color:#fff;text-decoration:none;font-size:16px;font-weight:700}
-.intro{padding:66px 0 34px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{font-size:42px;letter-spacing:-.05em;margin:10px 0} .intro>p:last-child,.pair p,.device p,.device small,.muted,footer{color:#98a4b6;line-height:1.7}
-.card{background:#121722;border:1px solid #2a3241;border-radius:12px}.pair{padding:22px;display:flex;justify-content:space-between;align-items:center;gap:24px}.pair h2,.list-head h2{margin:0;font-size:18px}.pair p{margin:8px 0 0;font-size:13px}.pair form{display:flex;gap:8px}input{width:190px;padding:12px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit;letter-spacing:.12em}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.5}.success{color:#83d6a4}.error{color:#ff9999}.list-head{display:flex;justify-content:space-between;align-items:center;margin:36px 0 16px}.refresh{background:#242d3e;color:#dbe3f2}.empty{padding:30px;text-align:center;color:#9aa6b8}.devices{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.device{padding:20px}.device-top{display:flex;justify-content:space-between;align-items:center}.device h3{margin:0;font-size:17px}.device p{margin:10px 0 4px}.status{font-size:12px;padding:5px 9px;border-radius:20px;background:#343a46;color:#c2c9d4}.status.online{background:#163c2b;color:#8de0ae}footer{padding:48px 0;font-size:12px}
-@media(max-width:650px){.pair{align-items:stretch;flex-direction:column}.pair form{flex-direction:column}.pair input{width:100%}.devices{grid-template-columns:1fr}.intro{padding-top:46px}}
+.page{width:min(960px,calc(100% - 40px));margin:auto;min-height:100vh;color:#f5f7fb;font-family:Inter,"Segoe UI",sans-serif}header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #272d39;color:#9ca9bb;font-size:13px}header a{color:#fff;text-decoration:none;font-size:16px;font-weight:700}nav{display:flex;align-items:center;gap:18px}.logout,.refresh{background:#242d3e;color:#dbe3f2}.intro{padding:54px 0 30px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{font-size:40px;letter-spacing:-.05em;margin:10px 0}.intro>p:last-child,.pair p,.muted,footer{color:#98a4b6;line-height:1.7}.card{background:#121722;border:1px solid #2a3241;border-radius:12px}.pair{padding:22px;display:flex;justify-content:space-between;align-items:center;gap:24px}.pair h2,.list-head h2{margin:0;font-size:18px}.pair p{margin:8px 0 0;font-size:13px}.pair form{display:flex;gap:8px}input{width:190px;padding:12px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit;letter-spacing:.12em}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}.success{color:#83d6a4}.error{color:#ff9999}.list-head{display:flex;justify-content:space-between;align-items:center;margin:34px 0 16px}.workspace{display:grid;grid-template-columns: minmax(230px,.8fr) minmax(320px,1.2fr);gap:16px}.devices{display:grid;gap:10px;align-content:start}.device{width:100%;padding:17px;text-align:left;color:#f5f7fb;background:#121722;border:1px solid #2a3241}.device.active{border-color:#819cf0}.device-line{display:flex;justify-content:space-between;gap:10px;align-items:center}.device small{display:block;margin-top:9px;color:#98a4b6}.status{font-style:normal;font-size:11px;padding:5px 9px;border-radius:20px;background:#343a46;color:#c2c9d4;white-space:nowrap}.status.online{background:#163c2b;color:#8de0ae}.remote{padding:22px}.remote-heading{display:flex;justify-content:space-between;align-items:center}.remote-heading h2{margin:7px 0}.remote .muted{font-size:13px}.dpad{width:210px;margin:26px auto;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,58px);gap:6px}.key{font-size:22px;background:#293449;color:#eef2ff}.key.up{grid-column:2;grid-row:1}.key.left{grid-column:1;grid-row:2}.key.enter{grid-column:2;grid-row:2;font-size:15px;background:#819cf0}.key.right{grid-column:3;grid-row:2}.key.down{grid-column:2;grid-row:3}.key-row{display:flex;justify-content:center;gap:8px;margin-top:10px}.secondary{background:#293449;color:#e5eaf5;flex:1}.remote-hint{text-align:center;color:#9ba9c2;font-size:12px;min-height:18px;margin:18px 0 0}.empty{padding:30px;text-align:center;color:#9aa6b8}footer{padding:42px 0;font-size:12px}@media(max-width:680px){.pair{align-items:stretch;flex-direction:column}.pair form{flex-direction:column}.pair input{width:100%}.workspace{grid-template-columns:1fr}.intro{padding-top:40px}}
 </style>
