@@ -47,6 +47,10 @@ func (s *Server) unpairDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if remaining == 0 {
+		if _, err = tx.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'ended', ended_at = UTC_TIMESTAMP(), end_reason = 'device_unpaired' WHERE device_id = ? AND status IN ('requested','approved','active')", deviceID); err != nil {
+			writeError(w, http.StatusInternalServerError, "session_end_failed")
+			return
+		}
 		if _, err = tx.ExecContext(r.Context(), "UPDATE device_credentials SET revoked_at = UTC_TIMESTAMP() WHERE device_id = ? AND revoked_at IS NULL", deviceID); err != nil {
 			writeError(w, http.StatusInternalServerError, "device_credential_revoke_failed")
 			return
