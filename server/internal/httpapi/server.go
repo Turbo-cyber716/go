@@ -14,6 +14,8 @@ import (
 type deviceConnection struct {
 	conn *websocket.Conn
 	writeMu sync.Mutex
+	pendingMu sync.Mutex
+	pending map[string]chan string
 }
 
 type Server struct {
