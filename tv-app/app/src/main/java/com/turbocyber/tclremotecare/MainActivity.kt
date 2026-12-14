@@ -2,6 +2,8 @@ package com.turbocyber.tclremotecare
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -83,6 +85,7 @@ class MainActivity : Activity() {
         root.addView(actionButton("注册设备") { registerDevice() })
         root.addView(actionButton("生成 6 位配对码") { createPairingCode() })
         root.addView(actionButton("连接服务端") { connectSocket() })
+        root.addView(actionButton("开启遥控辅助权限") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         pairingText = TextView(this).apply {
             textSize = 30f
             gravity = Gravity.CENTER
@@ -201,8 +204,10 @@ class MainActivity : Activity() {
                     if (message.optString("type") == "remote.command") {
                         val commandId = message.optString("command_id")
                         val command = message.optString("command")
-                        runOnUiThread { appendLog("收到遥控指令：$command（模拟接收）") }
-                        webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", "received_not_executed").toString())
+                        val executed = RemoteAccessibilityService.active?.execute(command) == true
+                        val ackStatus = if (executed) "executed" else "unsupported_or_permission_disabled"
+                        runOnUiThread { appendLog("遥控指令：$command，结果：$ackStatus") }
+                        webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", ackStatus).toString())
                     }
                 } catch (_: Exception) { }
             }
