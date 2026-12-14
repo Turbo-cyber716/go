@@ -41,10 +41,15 @@ const sendCommand = async (command: string) => {
   if (!selectedDevice.value || selectedDevice.value.status !== 'online' || sending.value) return
   sending.value = true; errorMessage.value = ''; lastCommand.value = command
   try {
-    await $fetch(`/api/v1/devices/${selectedDevice.value.id}/commands`, {
+    const result = await $fetch<{ command_id: string; status: string }>(`/api/v1/devices/${selectedDevice.value.id}/commands`, {
       baseURL: config.public.apiBase, method: 'POST', headers: headers.value, body: { command },
     })
-    message.value = `指令已发送：${command}`
+    const labels: Record<string, string> = {
+      executed: '电视已执行',
+      unsupported_or_permission_disabled: '电视未执行：不支持该操作或未开启辅助权限',
+      pending: '指令已发送，电视暂未返回结果',
+    }
+    message.value = `${labels[result.status] || '电视返回未知状态'}：${command}（${result.command_id.slice(0, 8)}）`
   } catch (error: any) {
     errorMessage.value = error?.data?.error || '指令发送失败'
     if (error?.data?.error === 'device_offline') await loadDevices()
