@@ -14,19 +14,23 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 	if !ok { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil { s.logger.Printf("websocket upgrade: %v", err); return }
-	client := &deviceConnection{conn: conn}
+	client := &deviceConnection{conn: conn, closed: make(chan struct{})}
 	// A new socket must never inherit a previous remote-control authorization.
 	_, _ = s.db.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'ended', ended_at = UTC_TIMESTAMP(), end_reason = 'device_reconnected' WHERE device_id = ? AND status IN ('requested','approved','active')", deviceID)
 	s.connectionsMu.Lock()
 	previous := s.connections[deviceID]
 	s.connections[deviceID] = client
 	s.connectionsMu.Unlock()
-	if previous != nil { _ = previous.conn.Close() }
+	if previous != nil {
+		previous.closeOnce.Do(func() { close(previous.closed) })
+		_ = previous.conn.Close()
+	}
 	defer func() {
 		s.connectionsMu.Lock()
 		if s.connections[deviceID] == client { delete(s.connections, deviceID) }
 		isCurrent := s.connections[deviceID] == nil
 		s.connectionsMu.Unlock()
+		client.closeOnce.Do(func() { close(client.closed) })
 		_ = conn.Close()
 		if isCurrent {
 			_, _ = s.db.Exec("UPDATE tv_devices SET status = 'offline' WHERE id = ?", deviceID)
