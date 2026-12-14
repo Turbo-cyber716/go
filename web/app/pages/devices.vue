@@ -17,6 +17,7 @@ let refreshingDevices = false
 
 const headers = computed(() => ({ Authorization: `Bearer ${token.value}` }))
 const selectedDevice = computed(() => devices.value.find(device => device.id === selectedId.value) || null)
+watch(selectedId, () => { sessionStatus.value = 'none'; sessionId.value = ''; void loadControlSession() })
 const loadDevices = async (silent = false) => {
   if (!token.value || refreshingDevices) return
   refreshingDevices = true
@@ -135,13 +136,13 @@ onUnmounted(() => {
         <div class="session-bar"><span :class="['session-state', sessionStatus]">{{ ({ none: '未开始', requested: '等待电视授权', approved: '已授权', active: '控制中', rejected: '电视已拒绝', ended: '已结束', expired: '已过期' } as Record<string, string>)[sessionStatus] || sessionStatus }}</span><button v-if="!['requested', 'approved', 'active'].includes(sessionStatus)" :disabled="selectedDevice.status !== 'online'" @click="requestControlSession">请求电视授权</button><button v-else class="secondary" @click="endControlSession">结束控制</button></div>
         <div class="dpad">
           <button class="key up" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="上" @click="sendCommand('up')">↑</button>
-          <button class="key left" :disabled="selectedDevice.status !== 'online' || sending" aria-label="左" @click="sendCommand('left')">←</button>
-          <button class="key enter" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('enter')">OK</button>
-          <button class="key right" :disabled="selectedDevice.status !== 'online' || sending" aria-label="右" @click="sendCommand('right')">→</button>
-          <button class="key down" :disabled="selectedDevice.status !== 'online' || sending" aria-label="下" @click="sendCommand('down')">↓</button>
+          <button class="key left" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="左" @click="sendCommand('left')">←</button>
+          <button class="key enter" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('enter')">OK</button>
+          <button class="key right" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="右" @click="sendCommand('right')">→</button>
+          <button class="key down" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="下" @click="sendCommand('down')">↓</button>
         </div>
-        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('back')">返回</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('home')">主页</button></div>
-        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_down')">音量 −</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('mute')">静音</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_up')">音量 +</button></div>
+        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('back')">返回</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('home')">主页</button></div>
+        <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('volume_down')">音量 −</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('mute')">静音</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" @click="sendCommand('volume_up')">音量 +</button></div>
         <p class="remote-hint">{{ selectedDevice.status !== 'online' ? '设备离线，遥控按键已禁用' : sessionStatus !== 'active' ? '请先请求授权，并在电视端确认' : (sending ? '正在发送指令…' : (message || '控制会话已授权')) }}</p>
       </section>
     </section>
