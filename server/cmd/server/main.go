@@ -39,7 +39,7 @@ func main() {
 		db.SetConnMaxLifetime(5 * time.Minute)
 	}
 
-	handler := httpapi.New(db, cfg.DeviceBootstrapToken, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger)
+	handler := httpapi.New(db, cfg.AdminAPIKey, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger)
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
