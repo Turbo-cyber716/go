@@ -3,16 +3,224 @@ package com.turbocyber.tclremotecare
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
+    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    private lateinit var serverInput: EditText
+    private lateinit var bootstrapInput: EditText
+    private lateinit var nameInput: EditText
+    private lateinit var statusText: TextView
+    private lateinit var pairingText: TextView
+    private lateinit var logText: TextView
+    private var socket: WebSocket? = null
+    private val prefs by lazy {
+        val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(this, "device_secure_store", masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(TextView(this).apply {
-            text = "TCL Remote Care\n\n电视端基础工程已启动。\n设备配对与连接功能将在后续阶段接入。"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+        buildUi()
+        serverInput.setText(prefs.getString("server_url", "https://your-domain.example") ?: "")
+        nameInput.setText(prefs.getString("device_name", android.os.Build.MODEL) ?: android.os.Build.MODEL)
+        if (prefs.contains("device_token")) {
+            statusText.text = "设备已注册。可生成配对码并连接服务端。"
+            bootstrapInput.visibility = View.GONE
+        }
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(36, 28, 36, 28)
+            setBackgroundColor(0xFF101722.toInt())
+        }
+        fun field(hint: String, secret: Boolean = false) = EditText(this).apply {
+            this.hint = hint
+            textSize = 18f
+            setSingleLine(true)
+            if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9AA8BA.toInt())
+            setPadding(16, 12, 16, 12)
+        }
+        root.addView(TextView(this).apply {
+            text = "TCL Remote Care"
+            textSize = 28f
+            setTextColor(0xFFFFFFFF.toInt())
         })
+        root.addView(TextView(this).apply {
+            text = "设备注册与配对"
+            textSize = 16f
+            setTextColor(0xFF9AA8BA.toInt())
+        })
+        serverInput = field("服务端地址，例如 https://remote.example")
+        bootstrapInput = field("首次注册引导令牌", true)
+        nameInput = field("电视名称")
+        listOf(serverInput, bootstrapInput, nameInput).forEach { root.addView(it, matchWidth()) }
+        root.addView(actionButton("注册设备") { registerDevice() })
+        root.addView(actionButton("生成 6 位配对码") { createPairingCode() })
+        root.addView(actionButton("连接服务端") { connectSocket() })
+        pairingText = TextView(this).apply {
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF8EAEFF.toInt())
+            setPadding(8, 20, 8, 20)
+        }
+        root.addView(pairingText, matchWidth())
+        statusText = TextView(this).apply {
+            text = "请输入服务端地址。首次注册需要管理员提供的临时引导令牌。"
+            textSize = 16f
+            setTextColor(0xFFE2E8F0.toInt())
+            setPadding(8, 12, 8, 12)
+        }
+        root.addView(statusText, matchWidth())
+        logText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF9AA8BA.toInt())
+        }
+        val scroll = ScrollView(this).apply { addView(logText) }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun matchWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 }
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 17f
+        isFocusable = true
+        setOnClickListener { action() }
+    }
+
+    private fun baseUrl(): String = serverInput.text.toString().trim().trimEnd('/')
+
+    private fun registerDevice() {
+        val base = baseUrl()
+        val bootstrap = bootstrapInput.text.toString().trim()
+        if (!base.startsWith("https://") && !base.startsWith("http://")) {
+            statusText.text = "服务端地址格式错误。"
+            return
+        }
+        if (bootstrap.isBlank()) {
+            statusText.text = "请填写首次注册引导令牌。"
+            return
+        }
+        val uuid = prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_uuid", it).apply() }
+        val body = JSONObject().apply {
+            put("device_uuid", uuid)
+            put("device_name", nameInput.text.toString().ifBlank { android.os.Build.MODEL })
+            put("manufacturer", android.os.Build.MANUFACTURER)
+            put("model", android.os.Build.MODEL)
+            put("android_version", android.os.Build.VERSION.RELEASE)
+            put("app_version", BuildConfig.VERSION_NAME)
+        }
+        val request = Request.Builder().url("$base/api/v1/tv/register")
+            .header("Authorization", "Bearer $bootstrap")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        statusText.text = "正在注册设备…"
+        Thread {
+            try {
+                http.newCall(request).execute().use { response ->
+                    val data = JSONObject(response.body?.string().orEmpty())
+                    if (!response.isSuccessful) throw IllegalStateException(data.optString("error", "HTTP ${response.code}"))
+                    prefs.edit().putString("server_url", base).putString("device_name", nameInput.text.toString())
+                        .putString("device_token", data.getString("device_token")).putLong("device_id", data.getLong("device_id")).apply()
+                    runOnUiThread {
+                        bootstrapInput.visibility = View.GONE
+                        statusText.text = "设备注册成功。设备 ID：${data.getLong("device_id")}"
+                        appendLog("设备凭证已加密保存。")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { statusText.text = "注册失败：${error.message}" }
+            }
+        }.start()
+    }
+
+    private fun createPairingCode() {
+        val token = prefs.getString("device_token", null)
+        if (token.isNullOrBlank()) {
+            statusText.text = "请先完成设备注册。"
+            return
+        }
+        val request = Request.Builder().url("${baseUrl()}/api/v1/tv/pairing-code")
+            .header("Authorization", "Bearer $token").post("{}".toRequestBody("application/json".toMediaType())).build()
+        Thread {
+            try {
+                http.newCall(request).execute().use { response ->
+                    val data = JSONObject(response.body?.string().orEmpty())
+                    if (!response.isSuccessful) throw IllegalStateException(data.optString("error", "HTTP ${response.code}"))
+                    runOnUiThread {
+                        pairingText.text = data.getString("pairing_code")
+                        statusText.text = "配对码有效期 5 分钟。请在网页端登录后输入此配对码。"
+                    }
+                }
+            } catch (error: Exception) { runOnUiThread { statusText.text = "生成配对码失败：${error.message}" } }
+        }.start()
+    }
+
+    private fun connectSocket() {
+        val token = prefs.getString("device_token", null)
+        if (token.isNullOrBlank()) {
+            statusText.text = "请先完成设备注册。"
+            return
+        }
+        val wsUrl = baseUrl().replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/v1/ws"
+        val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer $token").build()
+        socket?.close(1000, "reconnect")
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                runOnUiThread { statusText.text = "服务端连接已建立。" }
+                webSocket.send(JSONObject().put("type", "tv.ready").toString())
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val message = JSONObject(text)
+                    if (message.optString("type") == "remote.command") {
+                        val commandId = message.optString("command_id")
+                        val command = message.optString("command")
+                        runOnUiThread { appendLog("收到遥控指令：$command（模拟接收）") }
+                        webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", "received_not_executed").toString())
+                    }
+                } catch (_: Exception) { }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                runOnUiThread { statusText.text = "连接失败：${t.message}" }
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                runOnUiThread { statusText.text = "连接已断开。" }
+            }
+        })
+        prefs.edit().putString("server_url", baseUrl()).apply()
+    }
+
+    private fun appendLog(line: String) {
+        logText.text = "$line\n" + logText.text
+    }
+
+    override fun onDestroy() {
+        socket?.close(1000, "activity destroyed")
+        http.dispatcher.executorService.shutdown()
+        super.onDestroy()
     }
 }
