@@ -16,13 +16,15 @@ jobs:
           go-version: '1.23'
       - name: Format check
         working-directory: server
-        run: gofmt -w .
+        run: |
+          test -z "$(gofmt -l .)"
       - name: Test
         working-directory: server
         run: |
           go mod tidy
           go test ./...
           go vet ./...
+          go build ./cmd/server ./cmd/tv-simulator
 
   web:
     runs-on: ubuntu-latest
