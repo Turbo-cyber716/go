@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : Activity() {
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private lateinit var serverInput: EditText
-    private lateinit var bootstrapInput: EditText
+    private lateinit var enrollmentInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var statusText: TextView
     private lateinit var pairingText: TextView
@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         nameInput.setText(prefs.getString("device_name", android.os.Build.MODEL) ?: android.os.Build.MODEL)
         if (prefs.contains("device_token")) {
             statusText.text = "设备已注册。可生成配对码并连接服务端。"
-            bootstrapInput.visibility = View.GONE
+            enrollmentInput.visibility = View.GONE
         }
     }
 
@@ -86,9 +86,9 @@ class MainActivity : Activity() {
             setTextColor(0xFF9AA8BA.toInt())
         })
         serverInput = field("服务端地址，例如 https://remote.example")
-        bootstrapInput = field("首次注册引导令牌", true)
+        enrollmentInput = field("一次性设备注册码", true)
         nameInput = field("电视名称")
-        listOf(serverInput, bootstrapInput, nameInput).forEach { root.addView(it, matchWidth()) }
+        listOf(serverInput, enrollmentInput, nameInput).forEach { root.addView(it, matchWidth()) }
         root.addView(actionButton("注册设备") { registerDevice() })
         root.addView(actionButton("生成 6 位配对码") { createPairingCode() })
         root.addView(actionButton("连接服务端") { connectSocket() })
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         }
         root.addView(pairingText, matchWidth())
         statusText = TextView(this).apply {
-            text = "请输入服务端地址。首次注册需要管理员提供的临时引导令牌。"
+            text = "请输入服务端地址。首次注册需要管理员生成的一次性设备注册码（30 分钟有效）。"
             textSize = 16f
             setTextColor(0xFFE2E8F0.toInt())
             setPadding(8, 12, 8, 12)
@@ -128,13 +128,13 @@ class MainActivity : Activity() {
 
     private fun registerDevice() {
         val base = baseUrl()
-        val bootstrap = bootstrapInput.text.toString().trim()
+        val bootstrap = enrollmentInput.text.toString().trim()
         if (!base.startsWith("https://") && !base.startsWith("http://")) {
             statusText.text = "服务端地址格式错误。"
             return
         }
         if (bootstrap.isBlank()) {
-            statusText.text = "请填写首次注册引导令牌。"
+            statusText.text = "请填写一次性设备注册码。"
             return
         }
         val uuid = prefs.getString("device_uuid", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_uuid", it).apply() }
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
             put("app_version", BuildConfig.VERSION_NAME)
         }
         val request = Request.Builder().url("$base/api/v1/tv/register")
-            .header("Authorization", "Bearer $bootstrap")
+            .header("X-Device-Enrollment-Code", bootstrap)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         statusText.text = "正在注册设备…"
         Thread {
@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                     prefs.edit().putString("server_url", base).putString("device_name", nameInput.text.toString())
                         .putString("device_token", data.getString("device_token")).putLong("device_id", data.getLong("device_id")).apply()
                     runOnUiThread {
-                        bootstrapInput.visibility = View.GONE
+                        enrollmentInput.visibility = View.GONE
                         statusText.text = "设备注册成功。设备 ID：${data.getLong("device_id")}"
                         appendLog("设备凭证已加密保存。")
                     }
