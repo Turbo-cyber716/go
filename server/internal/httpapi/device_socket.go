@@ -44,6 +44,12 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"` }
 			if json.Unmarshal(payload, &event) == nil && event.Type == "command.ack" {
 				s.logger.Printf("device %d acknowledged command %s: %s", deviceID, event.CommandID, event.Status)
+				client.pendingMu.Lock()
+				ack := client.pending[event.CommandID]
+				client.pendingMu.Unlock()
+				if ack != nil {
+					select { case ack <- event.Status: default: }
+				}
 			}
 		}
 	}()
