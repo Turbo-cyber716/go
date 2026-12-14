@@ -8,14 +8,15 @@
 - GET `/api/v1/auth/me`：当前用户。
 
 ## 电视注册与绑定
-- POST `/api/v1/admin/device-enrollment-codes`：管理员使用 `Authorization: Bearer <ADMIN_API_KEY>` 创建一次性注册码，有效期 30 分钟，只能使用一次。
-- POST `/api/v1/tv/register`：电视使用 `X-Device-Enrollment-Code: <enrollment_code>` 注册，服务端消费注册码后返回独立设备 token。
 
-旧版全局 `DEVICE_BOOTSTRAP_TOKEN` 注册方式已移除。
-- POST `/api/v1/tv/register`：使用服务端 `DEVICE_BOOTSTRAP_TOKEN` 注册电视，返回一次性设备 token。全局引导 token 仅用于本地开发，严禁打包进 APK。
-- POST `/api/v1/tv/pairing-code`：电视使用设备 token 生成 6 位、5 分钟有效配对码。
-- POST `/api/v1/devices/pair`：用户提交配对码绑定电视。
-- GET `/api/v1/devices`：列出当前账号已绑定设备。
+1. 管理员在服务端配置强随机 `ADMIN_API_KEY`（建议至少 32 字节），通过管理接口创建一次性注册码。
+2. POST `/api/v1/admin/device-enrollment-codes`，Header：`Authorization: Bearer <ADMIN_API_KEY>`。返回的注册码有效期 30 分钟、只能使用一次。
+3. 电视 POST `/api/v1/tv/register`，通过 `X-Device-Enrollment-Code: <enrollment_code>` 提交注册码。服务端在事务中锁定并消费注册码，成功后返回独立设备 token。
+4. POST `/api/v1/tv/pairing-code`：电视使用设备 token 生成 6 位、5 分钟有效配对码。
+5. POST `/api/v1/devices/pair`：用户提交配对码绑定电视。
+6. GET `/api/v1/devices`：列出当前账号已绑定设备。
+
+注册码仅存 SHA-256 摘要；明文只在创建时返回一次。管理员 API 必须仅经 HTTPS 调用。旧版 `DEVICE_BOOTSTRAP_TOKEN` 注册方式已移除。
 
 ## 遥控命令
 POST `/api/v1/devices/{id}/commands`
@@ -40,4 +41,4 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 连接保持使用服务端 Ping/Pong；设备断线后状态转为 offline。服务端会将 ACK 与等待中的 HTTP 命令请求关联，并将设备执行结果返回网页端。
 
 ## 安全与当前限制
-当前电视首次注册仍依赖服务端开发引导 token，正式 APK 前必须替换为安全的一次性设备引导流程。遥控命令链当前属于开发联调能力，正式远程控制前还需加入电视端明确授权的控制会话、审计与撤销机制。屏幕采集必须由电视端用户主动授权，不能静默绕过 Android MediaProjection。
+电视注册已改为管理员签发的一次性注册码；管理员 API 密钥必须安全保管，建议后续增加管理后台、审计和速率限制。遥控命令链当前属于开发联调能力，正式远程控制前还需加入电视端明确授权的控制会话、审计与撤销机制。屏幕采集必须由电视端用户主动授权，不能静默绕过 Android MediaProjection。
