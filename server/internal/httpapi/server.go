@@ -20,7 +20,7 @@ type deviceConnection struct {
 
 type Server struct {
 	db *sql.DB
-	deviceToken string
+	adminAPIKey string
 	jwtSecret []byte
 	allowedOrigins map[string]struct{}
 	logger *log.Logger
@@ -29,12 +29,12 @@ type Server struct {
 	connections map[uint64]*deviceConnection
 }
 
-func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
+func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, deviceToken: token, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection)}
+	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection)}
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize: 1024, WriteBufferSize: 1024,
 		CheckOrigin: func(r *http.Request) bool {
@@ -49,6 +49,7 @@ func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logg
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/me", s.me)
+	mux.HandleFunc("POST /api/v1/admin/device-enrollment-codes", s.createDeviceEnrollmentCode)
 	mux.HandleFunc("POST /api/v1/tv/register", s.registerTV)
 	mux.HandleFunc("POST /api/v1/tv/pairing-code", s.createPairingCode)
 	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
