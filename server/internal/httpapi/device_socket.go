@@ -15,6 +15,8 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil { s.logger.Printf("websocket upgrade: %v", err); return }
 	client := &deviceConnection{conn: conn}
+	// A new socket must never inherit a previous remote-control authorization.
+	_, _ = s.db.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'ended', ended_at = UTC_TIMESTAMP(), end_reason = 'device_reconnected' WHERE device_id = ? AND status IN ('requested','approved','active')", deviceID)
 	s.connectionsMu.Lock()
 	previous := s.connections[deviceID]
 	s.connections[deviceID] = client
