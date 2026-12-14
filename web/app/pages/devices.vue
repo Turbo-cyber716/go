@@ -9,6 +9,9 @@ const sending = ref(false)
 const message = ref('')
 const errorMessage = ref('')
 const lastCommand = ref('')
+const sessionStatus = ref('none')
+const sessionId = ref('')
+let sessionRefreshTimer: ReturnType<typeof setInterval> | undefined
 let deviceRefreshTimer: ReturnType<typeof setInterval> | undefined
 let refreshingDevices = false
 
@@ -51,8 +54,32 @@ const unpairDevice = async (device: any) => {
     errorMessage.value = error?.data?.error || '解除绑定失败'
   }
 }
+const loadControlSession = async () => {
+  if (!token.value || !selectedDevice.value) { sessionStatus.value = 'none'; sessionId.value = ''; return }
+  try {
+    const result = await $fetch<{ session: { id: string; status: string } | null }>('/api/v1/devices/' + selectedDevice.value.id + '/session', { baseURL: config.public.apiBase, headers: headers.value })
+    sessionId.value = result.session?.id || ''
+    sessionStatus.value = result.session?.status || 'none'
+  } catch { /* transient polling error */ }
+}
+const requestControlSession = async () => {
+  if (!selectedDevice.value || selectedDevice.value.status !== 'online') return
+  errorMessage.value = ''; message.value = ''
+  try {
+    const result = await $fetch<{ session_id: string; status: string }>('/api/v1/devices/' + selectedDevice.value.id + '/sessions', { baseURL: config.public.apiBase, method: 'POST', headers: headers.value, body: {} })
+    sessionId.value = result.session_id; sessionStatus.value = result.status
+    message.value = '已向电视发送授权请求，请在电视屏幕上确认。'
+  } catch (error: any) { errorMessage.value = error?.data?.error || '发起控制会话失败' }
+}
+const endControlSession = async () => {
+  if (!sessionId.value) return
+  try {
+    await $fetch('/api/v1/sessions/' + sessionId.value + '/end', { baseURL: config.public.apiBase, method: 'POST', headers: headers.value, body: {} })
+    sessionStatus.value = 'ended'; message.value = '远程控制会话已结束。'
+  } catch (error: any) { errorMessage.value = error?.data?.error || '结束会话失败' }
+}
 const sendCommand = async (command: string) => {
-  if (!selectedDevice.value || selectedDevice.value.status !== 'online' || sending.value) return
+  if (!selectedDevice.value || selectedDevice.value.status !== 'online' || sessionStatus.value !== 'active' || sending.value) return
   sending.value = true; errorMessage.value = ''; lastCommand.value = command
   try {
     const result = await $fetch<{ command_id: string; status: string }>(`/api/v1/devices/${selectedDevice.value.id}/commands`, {
@@ -75,9 +102,11 @@ onMounted(() => {
   if (!token.value) { navigateTo('/login'); return }
   loadDevices()
   deviceRefreshTimer = setInterval(() => loadDevices(true), 10000)
+  sessionRefreshTimer = setInterval(loadControlSession, 2000)
 })
 onUnmounted(() => {
   if (deviceRefreshTimer) clearInterval(deviceRefreshTimer)
+  if (sessionRefreshTimer) clearInterval(sessionRefreshTimer)
 })
 </script>
 
@@ -101,9 +130,10 @@ onUnmounted(() => {
       </div>
       <section v-if="selectedDevice" class="remote card">
         <div class="remote-heading"><div><p class="eyebrow">REMOTE CONTROL</p><h2>{{ selectedDevice.device_name }}</h2></div><span :class="['status', selectedDevice.status]">{{ selectedDevice.status === 'online' ? '在线' : '离线' }}</span></div>
-        <p class="muted">基础按键联调。设备在线后即可发送；当前 Windows 模拟器会记录按键，不会操作真实电视。</p>
+        <p class="muted">每次远程控制都必须先由电视端用户明确授权。结束会话后，服务端立即拒绝后续遥控命令。</p>
+        <div class="session-bar"><span :class="['session-state', sessionStatus]">{{ ({ none: '未开始', requested: '等待电视授权', approved: '已授权', active: '控制中', rejected: '电视已拒绝', ended: '已结束', expired: '已过期' } as Record<string, string>)[sessionStatus] || sessionStatus }}</span><button v-if="!['requested', 'approved', 'active'].includes(sessionStatus)" :disabled="selectedDevice.status !== 'online'" @click="requestControlSession">请求电视授权</button><button v-else class="secondary" @click="endControlSession">结束控制</button></div>
         <div class="dpad">
-          <button class="key up" :disabled="selectedDevice.status !== 'online' || sending" aria-label="上" @click="sendCommand('up')">↑</button>
+          <button class="key up" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="上" @click="sendCommand('up')">↑</button>
           <button class="key left" :disabled="selectedDevice.status !== 'online' || sending" aria-label="左" @click="sendCommand('left')">←</button>
           <button class="key enter" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('enter')">OK</button>
           <button class="key right" :disabled="selectedDevice.status !== 'online' || sending" aria-label="右" @click="sendCommand('right')">→</button>
@@ -111,7 +141,7 @@ onUnmounted(() => {
         </div>
         <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('back')">返回</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('home')">主页</button></div>
         <div class="key-row"><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_down')">音量 −</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('mute')">静音</button><button class="secondary" :disabled="selectedDevice.status !== 'online' || sending" @click="sendCommand('volume_up')">音量 +</button></div>
-        <p class="remote-hint">{{ selectedDevice.status === 'online' ? (sending ? '正在发送指令…' : (message || '选择按键开始测试')) : '设备离线，遥控按键已禁用' }}</p>
+        <p class="remote-hint">{{ selectedDevice.status !== 'online' ? '设备离线，遥控按键已禁用' : sessionStatus !== 'active' ? '请先请求授权，并在电视端确认' : (sending ? '正在发送指令…' : (message || '控制会话已授权')) }}</p>
       </section>
     </section>
     <footer>远程画面仅在控制会话获得电视端授权后启动。真实电视按键执行能力取决于 Android 系统权限和设备厂商限制。</footer>
@@ -119,5 +149,5 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.page{width:min(960px,calc(100% - 40px));margin:auto;min-height:100vh;color:#f5f7fb;font-family:Inter,"Segoe UI",sans-serif}header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #272d39;color:#9ca9bb;font-size:13px}header a{color:#fff;text-decoration:none;font-size:16px;font-weight:700}nav{display:flex;align-items:center;gap:18px}.logout,.refresh{background:#242d3e;color:#dbe3f2}.intro{padding:54px 0 30px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{font-size:40px;letter-spacing:-.05em;margin:10px 0}.intro>p:last-child,.pair p,.muted,footer{color:#98a4b6;line-height:1.7}.card{background:#121722;border:1px solid #2a3241;border-radius:12px}.pair{padding:22px;display:flex;justify-content:space-between;align-items:center;gap:24px}.pair h2,.list-head h2{margin:0;font-size:18px}.pair p{margin:8px 0 0;font-size:13px}.pair form{display:flex;gap:8px}input{width:190px;padding:12px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit;letter-spacing:.12em}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}.success{color:#83d6a4}.error{color:#ff9999}.list-head{display:flex;justify-content:space-between;align-items:center;margin:34px 0 16px}.workspace{display:grid;grid-template-columns: minmax(230px,.8fr) minmax(320px,1.2fr);gap:16px}.devices{display:grid;gap:10px;align-content:start}.device{width:100%;padding:17px;text-align:left;color:#f5f7fb;background:#121722;border:1px solid #2a3241}.device.active{border-color:#819cf0}.device-line{display:flex;justify-content:space-between;gap:10px;align-items:center}.device small{display:block;margin-top:9px;color:#98a4b6}.unbind{display:inline-block;margin-top:12px;color:#f1a0a0;font-size:12px;cursor:pointer}.status{font-style:normal;font-size:11px;padding:5px 9px;border-radius:20px;background:#343a46;color:#c2c9d4;white-space:nowrap}.status.online{background:#163c2b;color:#8de0ae}.remote{padding:22px}.remote-heading{display:flex;justify-content:space-between;align-items:center}.remote-heading h2{margin:7px 0}.remote .muted{font-size:13px}.dpad{width:210px;margin:26px auto;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,58px);gap:6px}.key{font-size:22px;background:#293449;color:#eef2ff}.key.up{grid-column:2;grid-row:1}.key.left{grid-column:1;grid-row:2}.key.enter{grid-column:2;grid-row:2;font-size:15px;background:#819cf0}.key.right{grid-column:3;grid-row:2}.key.down{grid-column:2;grid-row:3}.key-row{display:flex;justify-content:center;gap:8px;margin-top:10px}.secondary{background:#293449;color:#e5eaf5;flex:1}.remote-hint{text-align:center;color:#9ba9c2;font-size:12px;min-height:18px;margin:18px 0 0}.empty{padding:30px;text-align:center;color:#9aa6b8}footer{padding:42px 0;font-size:12px}@media(max-width:680px){.pair{align-items:stretch;flex-direction:column}.pair form{flex-direction:column}.pair input{width:100%}.workspace{grid-template-columns:1fr}.intro{padding-top:40px}}
+.page{width:min(960px,calc(100% - 40px));margin:auto;min-height:100vh;color:#f5f7fb;font-family:Inter,"Segoe UI",sans-serif}header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #272d39;color:#9ca9bb;font-size:13px}header a{color:#fff;text-decoration:none;font-size:16px;font-weight:700}nav{display:flex;align-items:center;gap:18px}.logout,.refresh{background:#242d3e;color:#dbe3f2}.intro{padding:54px 0 30px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{font-size:40px;letter-spacing:-.05em;margin:10px 0}.intro>p:last-child,.pair p,.muted,footer{color:#98a4b6;line-height:1.7}.card{background:#121722;border:1px solid #2a3241;border-radius:12px}.pair{padding:22px;display:flex;justify-content:space-between;align-items:center;gap:24px}.pair h2,.list-head h2{margin:0;font-size:18px}.pair p{margin:8px 0 0;font-size:13px}.pair form{display:flex;gap:8px}input{width:190px;padding:12px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit;letter-spacing:.12em}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}.success{color:#83d6a4}.error{color:#ff9999}.list-head{display:flex;justify-content:space-between;align-items:center;margin:34px 0 16px}.workspace{display:grid;grid-template-columns: minmax(230px,.8fr) minmax(320px,1.2fr);gap:16px}.devices{display:grid;gap:10px;align-content:start}.device{width:100%;padding:17px;text-align:left;color:#f5f7fb;background:#121722;border:1px solid #2a3241}.device.active{border-color:#819cf0}.device-line{display:flex;justify-content:space-between;gap:10px;align-items:center}.device small{display:block;margin-top:9px;color:#98a4b6}.unbind{display:inline-block;margin-top:12px;color:#f1a0a0;font-size:12px;cursor:pointer}.status{font-style:normal;font-size:11px;padding:5px 9px;border-radius:20px;background:#343a46;color:#c2c9d4;white-space:nowrap}.status.online{background:#163c2b;color:#8de0ae}.remote{padding:22px}.remote-heading{display:flex;justify-content:space-between;align-items:center}.remote-heading h2{margin:7px 0}.remote .muted{font-size:13px}.dpad{width:210px;margin:26px auto;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,58px);gap:6px}.key{font-size:22px;background:#293449;color:#eef2ff}.key.up{grid-column:2;grid-row:1}.key.left{grid-column:1;grid-row:2}.key.enter{grid-column:2;grid-row:2;font-size:15px;background:#819cf0}.key.right{grid-column:3;grid-row:2}.key.down{grid-column:2;grid-row:3}.key-row{display:flex;justify-content:center;gap:8px;margin-top:10px}.secondary{background:#293449;color:#e5eaf5;flex:1}.session-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:#0c121c;border:1px solid #293449;border-radius:9px}.session-state{font-size:12px;color:#aab7cb}.session-state.active{color:#8de0ae}.session-state.requested{color:#f4cf82}.remote-hint{text-align:center;color:#9ba9c2;font-size:12px;min-height:18px;margin:18px 0 0}.empty{padding:30px;text-align:center;color:#9aa6b8}footer{padding:42px 0;font-size:12px}@media(max-width:680px){.pair{align-items:stretch;flex-direction:column}.pair form{flex-direction:column}.pair input{width:100%}.workspace{grid-template-columns:1fr}.intro{padding-top:40px}}
 </style>
