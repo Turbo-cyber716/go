@@ -47,6 +47,16 @@ func (s *Server) sendDeviceCommand(w http.ResponseWriter, r *http.Request) {
 	raw := make([]byte, 16)
 	if _, err := rand.Read(raw); err != nil { writeError(w, http.StatusInternalServerError, "command_id_generation_failed"); return }
 	message := remoteCommand{ID: hex.EncodeToString(raw), Type: "remote.command", Command: input.Command, CreatedAt: time.Now().UTC()}
+	ack := make(chan string, 1)
+	client.pendingMu.Lock()
+	if client.pending == nil { client.pending = make(map[string]chan string) }
+	client.pending[message.ID] = ack
+	client.pendingMu.Unlock()
+	defer func() {
+		client.pendingMu.Lock()
+		delete(client.pending, message.ID)
+		client.pendingMu.Unlock()
+	}()
 	client.writeMu.Lock()
 	_ = client.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	err = client.conn.WriteJSON(message)
@@ -54,7 +64,14 @@ func (s *Server) sendDeviceCommand(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusConflict, "device_connection_lost"); return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "command_id": message.ID})
+	select {
+	case status := <-ack:
+		writeJSON(w, http.StatusOK, map[string]any{"accepted": true, "command_id": message.ID, "status": status})
+	case <-time.After(4 * time.Second):
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "command_id": message.ID, "status": "pending"})
+	case <-r.Context().Done():
+		return
+	}
 }
 
 func isAllowedRemoteCommand(command string) bool {
