@@ -52,7 +52,12 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 			if err != nil { readErr <- err; return }
 			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"`; SessionID string `json:"session_id"`; Approved bool `json:"approved"` }
 			if json.Unmarshal(payload, &event) == nil && event.Type == "session.response" {
-				s.handleDeviceSessionResponse(deviceID, event.SessionID, event.Approved)
+				if !s.handleDeviceSessionResponse(deviceID, event.SessionID, event.Approved) {
+					client.writeMu.Lock()
+					_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+					_ = conn.WriteJSON(map[string]any{"type":"session.ended","session_id":event.SessionID})
+					client.writeMu.Unlock()
+				}
 				continue
 			}
 			if json.Unmarshal(payload, &event) == nil && event.Type == "command.ack" {
