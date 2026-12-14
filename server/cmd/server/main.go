@@ -43,6 +43,10 @@ func main() {
 	}
 
 	handler := httpapi.New(db, cfg.AdminAPIKey, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger)
+	if cfg.WebStaticDir != "" {
+		handler = httpapi.WithStatic(handler, cfg.WebStaticDir)
+		logger.Printf("serving web assets from %s", cfg.WebStaticDir)
+	}
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
