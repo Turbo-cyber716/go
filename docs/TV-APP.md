@@ -9,9 +9,9 @@
 - 使用 AndroidX Security Crypto 加密保存设备 token。
 - 调用 `POST /api/v1/tv/pairing-code` 生成 6 位、5 分钟配对码。
 - 使用设备 token 建立 WebSocket 连接并接收遥控消息。
-- 收到消息后记录日志并回传 ACK。
+- 收到消息后记录日志并回传 ACK。\n- 用户手动启用 Android AccessibilityService 后，可执行系统级“返回”和“主页”操作；其他按键明确回报不支持。
 
-当前版本的 ACK 状态是 `received_not_executed`：它只代表 APK 收到了指令，不代表 Android 系统已经执行了方向键、音量或其他系统操作。不能把当前版本当作完整遥控器使用。
+“返回”和“主页”在用户开启辅助功能权限后会调用 Android AccessibilityService 的系统操作接口；未开启权限或不支持的命令会返回 `unsupported_or_permission_disabled`。方向键和音量键目前仍未实现系统级注入，不能把当前版本当作完整遥控器使用。
 
 ## 首次注册
 
@@ -19,7 +19,7 @@
 2. 在 Android TV 上打开应用，填写 HTTPS 服务端地址、设备名称和该临时令牌。
 3. 点击“注册设备”。注册成功后，设备 token 会使用 Android Keystore 支持的加密存储保存。
 4. 点击“生成 6 位配对码”，在网页端登录账号并输入配对码完成绑定。
-5. 点击“连接服务端”，设备建立 WSS/WS 连接。
+5. 在电视系统设置中按需开启应用的“遥控辅助权限”（Accessibility），该权限仅用于执行返回和主页操作。\n6. 点击“连接服务端”，设备建立 WSS/WS 连接。
 
 首次注册引导令牌只用于本地开发/受控部署，不应硬编码进 APK，也不应提交到 Git。生产版本应进一步替换为短时一次性设备认领流程，并为引导令牌增加轮换和速率限制。
 
