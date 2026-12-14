@@ -9,20 +9,26 @@ const sending = ref(false)
 const message = ref('')
 const errorMessage = ref('')
 const lastCommand = ref('')
+let deviceRefreshTimer: ReturnType<typeof setInterval> | undefined
+let refreshingDevices = false
 
 const headers = computed(() => ({ Authorization: `Bearer ${token.value}` }))
 const selectedDevice = computed(() => devices.value.find(device => device.id === selectedId.value) || null)
-const loadDevices = async () => {
-  if (!token.value) return
-  loading.value = true
-  errorMessage.value = ''
+const loadDevices = async (silent = false) => {
+  if (!token.value || refreshingDevices) return
+  refreshingDevices = true
+  if (!silent) loading.value = true
+  if (!silent) errorMessage.value = ''
   try {
     const result = await $fetch<{ items: any[] }>('/api/v1/devices', { baseURL: config.public.apiBase, headers: headers.value })
     devices.value = result.items
     if (!devices.value.some(device => device.id === selectedId.value)) selectedId.value = devices.value[0]?.id ?? null
   } catch (error: any) {
-    errorMessage.value = error?.data?.error || '设备列表加载失败'
-  } finally { loading.value = false }
+    if (!silent) errorMessage.value = error?.data?.error || '设备列表加载失败'
+  } finally {
+    refreshingDevices = false
+    if (!silent) loading.value = false
+  }
 }
 const bindDevice = async () => {
   message.value = ''; errorMessage.value = ''
@@ -49,6 +55,10 @@ onMounted(() => {
   token.value = localStorage.getItem('tclrc_access_token') || ''
   if (!token.value) { navigateTo('/login'); return }
   loadDevices()
+  deviceRefreshTimer = setInterval(() => loadDevices(true), 10000)
+})
+onUnmounted(() => {
+  if (deviceRefreshTimer) clearInterval(deviceRefreshTimer)
 })
 </script>
 
@@ -58,7 +68,7 @@ onMounted(() => {
     <section class="intro"><p class="eyebrow">YOUR DEVICES</p><h1>电视设备</h1><p>绑定设备并通过网页发送基础遥控指令。</p></section>
     <section class="pair card"><div><h2>绑定新电视</h2><p>在电视端打开 TCL Remote Care，获取 6 位配对码。</p></div><form @submit.prevent="bindDevice"><input v-model="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位配对码" required><button :disabled="code.trim().length !== 6">绑定设备</button></form></section>
     <p v-if="message" class="success">{{ message }}</p><p v-if="errorMessage" class="error">{{ errorMessage }}</p>
-    <section class="list-head"><h2>已绑定设备</h2><button class="refresh" @click="loadDevices">刷新</button></section>
+    <section class="list-head"><div><h2>已绑定设备</h2><p class="muted">设备在线状态每 10 秒自动更新</p></div><button class="refresh" @click="loadDevices()">刷新</button></section>
     <p v-if="loading" class="muted">正在加载设备…</p>
     <div v-else-if="!devices.length" class="empty card">还没有绑定电视。当前版本需先在电视端完成注册和配对。</div>
     <section v-else class="workspace">
