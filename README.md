@@ -9,7 +9,7 @@
 - 数据库：MySQL
 - 实时画面：WebRTC P2P（后续阶段，当前尚未实现）
 
-Nuxt 生产构建产物由 Go 托管。第一阶段不部署 TURN，先验证 P2P 直连，必要时再增加 TURN。
+Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker Compose 和部署说明。当前尚未接入 WebRTC 视频流，TURN 留待实时画面阶段。
 
 ## 核心约束
 - 电视启动后连接云端并上报在线状态。
@@ -19,4 +19,4 @@ Nuxt 生产构建产物由 Go 托管。第一阶段不部署 TURN，先验证 P2
 - 遥控范围：方向键、确认、返回、主页、音量加减、静音。
 - Android 输入控制、后台运行和屏幕采集受系统及厂商权限限制，必须逐机验证；不绕过 DRM 或系统授权。
 
-详见 docs/DEVELOPMENT.md。
+本地开发见 `docs/DEVELOPMENT.md`，生产部署见 `docs/DEPLOYMENT.md`。
