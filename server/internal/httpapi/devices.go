@@ -56,17 +56,36 @@ func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
 	}
 	deviceToken := hex.EncodeToString(rawToken)
 	hash := tokenHash(deviceToken)
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO tv_devices
-		(device_uuid, device_name, manufacturer, model, android_version, app_version, status)
-		VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-		input.UUID, input.Name, nullable(input.Manufacturer), nullable(input.Model), nullable(input.AndroidVersion), nullable(input.AppVersion))
-	if err != nil {
-		writeError(w, http.StatusConflict, "device_already_registered")
-		return
-	}
-	deviceID, err := result.LastInsertId()
-	if err != nil {
+	var deviceID uint64
+	var existingStatus string
+	err = tx.QueryRowContext(r.Context(), "SELECT id, status FROM tv_devices WHERE device_uuid = ? FOR UPDATE", input.UUID).Scan(&deviceID, &existingStatus)
+	if err == sql.ErrNoRows {
+		result, insertErr := tx.ExecContext(r.Context(), `INSERT INTO tv_devices
+			(device_uuid, device_name, manufacturer, model, android_version, app_version, status)
+			VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+			input.UUID, input.Name, nullable(input.Manufacturer), nullable(input.Model), nullable(input.AndroidVersion), nullable(input.AppVersion))
+		if insertErr != nil {
+			writeError(w, http.StatusConflict, "device_already_registered")
+			return
+		}
+		id, idErr := result.LastInsertId()
+		if idErr != nil {
+			writeError(w, http.StatusInternalServerError, "device_registration_failed")
+			return
+		}
+		deviceID = uint64(id)
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "device_registration_failed")
+		return
+	} else if existingStatus == "disabled" {
+		if _, err = tx.ExecContext(r.Context(), `UPDATE tv_devices SET device_name = ?, manufacturer = ?, model = ?,
+			android_version = ?, app_version = ?, status = 'pending' WHERE id = ?`,
+			input.Name, nullable(input.Manufacturer), nullable(input.Model), nullable(input.AndroidVersion), nullable(input.AppVersion), deviceID); err != nil {
+			writeError(w, http.StatusInternalServerError, "device_registration_failed")
+			return
+		}
+	} else {
+		writeError(w, http.StatusConflict, "device_already_registered")
 		return
 	}
 	if _, err = tx.ExecContext(r.Context(), "INSERT INTO device_credentials (device_id, token_hash) VALUES (?, ?)", deviceID, hash); err != nil {
