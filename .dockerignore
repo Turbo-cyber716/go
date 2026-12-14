@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/.nuxt
+**/.output
+**/build
+**/.gradle
+**/local.properties
+*.apk
+*.aab
