@@ -24,10 +24,20 @@ type tvRegistration struct {
 
 func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
-	if s.deviceToken == "" || r.Header.Get("Authorization") != "Bearer "+s.deviceToken {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+	enrollmentCode := strings.TrimSpace(r.Header.Get("X-Device-Enrollment-Code"))
+	if enrollmentCode == "" {
+		writeError(w, http.StatusUnauthorized, "enrollment_code_required")
 		return
 	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusInternalServerError, "device_registration_failed"); return }
+	defer tx.Rollback()
+	var enrollmentID uint64
+	err = tx.QueryRowContext(r.Context(), `SELECT id FROM device_enrollment_codes
+		WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > UTC_TIMESTAMP()
+		FOR UPDATE`, tokenHash(enrollmentCode)).Scan(&enrollmentID)
+	if err == sql.ErrNoRows { writeError(w, http.StatusUnauthorized, "enrollment_code_invalid_or_expired"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "device_registration_failed"); return }
 	var input tvRegistration
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&input); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json")
@@ -46,7 +56,7 @@ func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
 	}
 	deviceToken := hex.EncodeToString(rawToken)
 	hash := tokenHash(deviceToken)
-	result, err := s.db.ExecContext(r.Context(), `INSERT INTO tv_devices
+	result, err := tx.ExecContext(r.Context(), `INSERT INTO tv_devices
 		(device_uuid, device_name, manufacturer, model, android_version, app_version, status)
 		VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
 		input.UUID, input.Name, nullable(input.Manufacturer), nullable(input.Model), nullable(input.AndroidVersion), nullable(input.AppVersion))
@@ -59,10 +69,15 @@ func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "device_registration_failed")
 		return
 	}
-	if _, err = s.db.ExecContext(r.Context(), "INSERT INTO device_credentials (device_id, token_hash) VALUES (?, ?)", deviceID, hash); err != nil {
+	if _, err = tx.ExecContext(r.Context(), "INSERT INTO device_credentials (device_id, token_hash) VALUES (?, ?)", deviceID, hash); err != nil {
 		writeError(w, http.StatusInternalServerError, "device_credential_save_failed")
 		return
 	}
+	if _, err = tx.ExecContext(r.Context(), "UPDATE device_enrollment_codes SET consumed_at = UTC_TIMESTAMP() WHERE id = ?", enrollmentID); err != nil {
+		writeError(w, http.StatusInternalServerError, "device_registration_failed")
+		return
+	}
+	if err = tx.Commit(); err != nil { writeError(w, http.StatusInternalServerError, "device_registration_failed"); return }
 	writeJSON(w, http.StatusCreated, map[string]any{"device_id": deviceID, "device_token": deviceToken})
 }
 
