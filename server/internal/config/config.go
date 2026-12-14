@@ -1,6 +1,10 @@
 package config
 
-import "os"
+import (
+	"os"
+
+	"github.com/joho/godotenv"
+)
 
 type Config struct {
 	HTTPAddr string
@@ -11,6 +15,7 @@ type Config struct {
 }
 
 func Load() Config {
+	_ = godotenv.Load(".env")
 	return Config{
 		HTTPAddr: value("HTTP_ADDR", ":8080"),
 		MySQLDSN: os.Getenv("MYSQL_DSN"),
