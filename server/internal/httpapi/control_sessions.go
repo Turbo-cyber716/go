@@ -2,12 +2,12 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/gorilla/websocket"
 )
 
 func newSessionID() (string, error) {
@@ -37,7 +37,7 @@ func (s *Server) requestControlSession(w http.ResponseWriter, r *http.Request) {
 	var existing string
 	err = s.db.QueryRowContext(r.Context(), "SELECT id FROM control_sessions WHERE device_id = ? AND status IN ('requested','approved','active') ORDER BY requested_at DESC LIMIT 1", deviceID).Scan(&existing)
 	if err == nil { writeError(w, http.StatusConflict, "control_session_already_exists"); return }
-	if err.Error() != "sql: no rows in result set" {
+	if err != sql.ErrNoRows {
 		if err != nil { writeError(w, http.StatusInternalServerError, "session_lookup_failed"); return }
 	}
 	sessionID, err := newSessionID()
@@ -65,7 +65,7 @@ func (s *Server) getControlSession(w http.ResponseWriter, r *http.Request) {
 	var sessionID, status string
 	err = s.db.QueryRowContext(r.Context(), "SELECT id, status FROM control_sessions WHERE device_id = ? AND user_id = ? ORDER BY requested_at DESC LIMIT 1", deviceID, claims.UserID).Scan(&sessionID, &status)
 	if err != nil {
-		if err.Error() == "sql: no rows in result set" { writeJSON(w, http.StatusOK, map[string]any{"session":nil}); return }
+		if err == sql.ErrNoRows { writeJSON(w, http.StatusOK, map[string]any{"session":nil}); return }
 		writeError(w, http.StatusInternalServerError, "session_lookup_failed"); return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"session":map[string]string{"id":sessionID,"status":status}})
@@ -102,4 +102,3 @@ func (s *Server) handleDeviceSessionResponse(deviceID uint64, sessionID string, 
 	if err != nil { s.logger.Printf("session response update failed: %v", err) }
 }
 
-var _ = websocket.CloseNormalClosure
