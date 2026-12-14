@@ -16,6 +16,8 @@ type deviceConnection struct {
 	writeMu sync.Mutex
 	pendingMu sync.Mutex
 	pending map[string]chan string
+	closed chan struct{}
+	closeOnce sync.Once
 }
 
 type Server struct {
