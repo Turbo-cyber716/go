@@ -60,3 +60,10 @@ jobs:
           name: tcl-remote-care-tv-debug
           path: tv-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build --tag tcl-remote-care:ci .
