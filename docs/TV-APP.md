@@ -10,9 +10,11 @@
 - 调用 `POST /api/v1/tv/pairing-code` 生成 6 位、5 分钟配对码。
 - 使用设备 token 建立 WebSocket 连接并接收遥控消息。
 - 收到消息后记录日志并回传 ACK。
-- 用户手动启用 Android AccessibilityService 后，可执行系统级“返回”和“主页”操作；其他按键明确回报不支持。
+- 用户手动启用 Android AccessibilityService 后，可执行系统级“返回”和“主页”操作。
+- 通过 Android AudioManager 执行媒体音量加、减和静音操作。
+- WebSocket 断线后指数退避自动重连（仅限前台 Activity 生命周期）。
 
-“返回”和“主页”在用户开启辅助功能权限后会调用 Android AccessibilityService 的系统操作接口；未开启权限或不支持的命令会返回 `unsupported_or_permission_disabled`。方向键和音量键目前仍未实现系统级注入，不能把当前版本当作完整遥控器使用。
+“返回”和“主页”在用户开启辅助功能权限后会调用 Android AccessibilityService 的系统操作接口；未开启权限或不支持的命令会返回 `unsupported_or_permission_disabled`。方向键目前仍不支持通用系统级注入，不能把当前版本当作完整方向键遥控器使用。音量操作使用媒体音量流，不保证所有电视厂商均映射到电视主音量。
 
 ## 首次注册
 
@@ -29,12 +31,12 @@
 
 - 生产环境必须使用 HTTPS/WSS。
 - 服务端域名需要能被电视访问。
-- 设备端 WebSocket 当前在 Activity 生命周期内连接；应用退出或 Activity 销毁后会断开。前台服务、断线自动重连和开机启动仍待实现。
+- 设备端 WebSocket 在用户主动点击连接后运行于 Activity 生命周期内，网络断开会自动重连；应用退出或 Activity 销毁后会断开。前台服务和开机启动仍待实现。
 - Android 设备可能限制后台网络与省电策略，需要逐品牌验证。
 
 ## 遥控执行限制
 
-Android 普通应用不能无授权地向其他应用注入任意系统按键。不同厂商对 AccessibilityService、系统签名权限、设备管理权限的开放程度不同。当前客户端仅在用户明确开启辅助功能后执行返回和主页；方向键、音量键等尚未实现，无法获得系统权限的设备可能只能支持有限操作。
+Android 普通应用不能无授权地向其他应用注入任意系统按键。不同厂商对 AccessibilityService、系统签名权限、设备管理权限的开放程度不同。当前客户端仅在用户明确开启辅助功能后执行返回和主页；音量通过 AudioManager 调整媒体音量；方向键尚未实现，无法获得系统权限的设备可能只能支持有限操作。
 
 屏幕共享必须由电视端用户主动发起并授予 MediaProjection 权限。应用不能静默录屏，也不会绕过 DRM 内容保护。
 
