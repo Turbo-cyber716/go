@@ -7,7 +7,11 @@
 - POST `/api/v1/auth/login`：登录。
 - GET `/api/v1/auth/me`：当前用户。
 
-## 电视注册与绑定（开发阶段）
+## 电视注册与绑定
+- POST `/api/v1/admin/device-enrollment-codes`：管理员使用 `Authorization: Bearer <ADMIN_API_KEY>` 创建一次性注册码，有效期 30 分钟，只能使用一次。
+- POST `/api/v1/tv/register`：电视使用 `X-Device-Enrollment-Code: <enrollment_code>` 注册，服务端消费注册码后返回独立设备 token。
+
+旧版全局 `DEVICE_BOOTSTRAP_TOKEN` 注册方式已移除。
 - POST `/api/v1/tv/register`：使用服务端 `DEVICE_BOOTSTRAP_TOKEN` 注册电视，返回一次性设备 token。全局引导 token 仅用于本地开发，严禁打包进 APK。
 - POST `/api/v1/tv/pairing-code`：电视使用设备 token 生成 6 位、5 分钟有效配对码。
 - POST `/api/v1/devices/pair`：用户提交配对码绑定电视。
