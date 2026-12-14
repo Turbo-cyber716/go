@@ -55,6 +55,9 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
 	mux.HandleFunc("GET /api/v1/devices", s.listDevices)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", s.unpairDevice)
+	mux.HandleFunc("POST /api/v1/devices/{id}/sessions", s.requestControlSession)
+	mux.HandleFunc("GET /api/v1/devices/{id}/session", s.getControlSession)
+	mux.HandleFunc("POST /api/v1/sessions/{sessionID}/end", s.endControlSession)
 	mux.HandleFunc("POST /api/v1/devices/{id}/commands", s.sendDeviceCommand)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
@@ -68,7 +71,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		}
 		if r.Method == http.MethodOptions { w.WriteHeader(http.StatusNoContent); return }
 		next.ServeHTTP(w, r)
