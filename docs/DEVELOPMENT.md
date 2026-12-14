@@ -7,7 +7,7 @@
 - Android Studio（JDK 17）
 
 ## 初始化数据库
-使用 MySQL 执行 `database/migrations/001_initial_schema.sql`，再执行 `database/migrations/002_device_pairing.sql`。
+使用 MySQL 执行 `database/migrations/001_initial_schema.sql`，再依次执行 `database/migrations/002_device_pairing.sql` 和 `database/migrations/003_device_enrollment_codes.sql`。
 
 ## Go 服务（PowerShell）
 ```powershell
@@ -15,11 +15,19 @@ cd server
 Copy-Item .env.example .env
 $env:MYSQL_DSN="root:你的密码@tcp(127.0.0.1:3306)/tcl_remote_care?charset=utf8mb4&parseTime=True&loc=Local"
 $env:JWT_SECRET="请替换为至少32字符的随机密钥"
-$env:DEVICE_BOOTSTRAP_TOKEN="仅开发联调用的随机引导令牌"
+$env:ADMIN_API_KEY="至少32字符的管理员随机密钥"
 go mod tidy
 go run ./cmd/server
 ```
 健康检查：`http://localhost:8080/api/v1/health`。
+
+## 设备一次性注册
+服务端启动后，管理员创建一次性注册码：
+```powershell
+$headers = @{ Authorization = "Bearer $env:ADMIN_API_KEY" }
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/admin/device-enrollment-codes" -Headers $headers
+```
+返回的注册码有效期 30 分钟、只能注册一台电视。将其临时输入电视 App，注册成功后即被消费。生产环境必须使用 HTTPS；不要将注册码写进 APK 或提交到仓库。
 
 ## 账号 API
 - `POST /api/v1/auth/register`：邮箱注册，密码至少 10 个字符。
@@ -35,6 +43,13 @@ npm install
 npm run dev
 ```
 开发地址：http://localhost:3000。
+
+## Windows 电视模拟器
+```powershell
+cd server
+go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token <设备Token> -auto-approve-sessions
+```
+`-auto-approve-sessions` 仅供本地模拟器联调，真实电视不会自动批准。模拟器会记录遥控命令，不会控制真实电视。
 
 ## Android TV
 使用 Android Studio 打开 tv-app，等待 Gradle Sync 后构建 app 模块。设备兼容性需要逐台测试。
