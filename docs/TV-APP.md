@@ -3,7 +3,7 @@
 ## 当前版本能力
 
 当前 Android TV 客户端已提供：
-- 输入服务端地址与首次注册引导令牌。
+- 输入服务端地址与管理员签发的一次性设备注册码。
 - 生成并持久化设备 UUID。
 - 调用 `POST /api/v1/tv/register` 注册设备。
 - 使用 AndroidX Security Crypto 加密保存设备 token。
@@ -18,14 +18,14 @@
 
 ## 首次注册
 
-1. 服务端管理员在部署环境中设置高强度随机值 `DEVICE_BOOTSTRAP_TOKEN`。
-2. 在 Android TV 上打开应用，填写 HTTPS 服务端地址、设备名称和该临时令牌。
+1. 管理员通过 `POST /api/v1/admin/device-enrollment-codes` 创建一次性注册码（30 分钟有效、只能使用一次）。
+2. 在 Android TV 上打开应用，填写 HTTPS 服务端地址、设备名称和该注册码。
 3. 点击“注册设备”。注册成功后，设备 token 会使用 Android Keystore 支持的加密存储保存。
 4. 点击“生成 6 位配对码”，在网页端登录账号并输入配对码完成绑定。
 5. 在电视系统设置中按需开启应用的“遥控辅助权限”（Accessibility），该权限仅用于执行返回和主页操作。
 6. 点击“连接服务端”，设备建立 WSS/WS 连接。
 
-管理员通过管理 API 生成一次性设备注册码，注册码 30 分钟有效且只能使用一次。电视注册时通过 `X-Device-Enrollment-Code` 请求头提交；服务端仅保存注册码 SHA-256 摘要，成功注册后在同一数据库事务中消费注册码。注册码不得写入 APK 或提交到 Git。
+管理员 API 使用独立的 `ADMIN_API_KEY`（至少 32 字符）。电视注册时通过 `X-Device-Enrollment-Code` 请求头提交注册码；服务端仅保存注册码 SHA-256 摘要，成功注册后在同一数据库事务中消费注册码。注册码不得写入 APK 或提交到 Git。
 
 ## 网络要求
 
