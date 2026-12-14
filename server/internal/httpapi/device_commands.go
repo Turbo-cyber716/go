@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/websocket"
 )
 
 var allowedRemoteCommands = map[string]struct{}{
@@ -63,4 +62,3 @@ func isAllowedRemoteCommand(command string) bool {
 	return ok
 }
 
-var _ = websocket.CloseNormalClosure
