@@ -276,12 +276,14 @@ class MainActivity : Activity() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (generation != connectionGeneration || !reconnectEnabled) return
+                activeControlSessionId = null
                 runOnUiThread { statusText.text = "连接中断：${t.message ?: "网络异常"}" }
                 scheduleReconnect(generation)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (generation != connectionGeneration || !reconnectEnabled) return
+                activeControlSessionId = null
                 runOnUiThread { statusText.text = "连接已断开，准备自动重连…" }
                 scheduleReconnect(generation)
             }
