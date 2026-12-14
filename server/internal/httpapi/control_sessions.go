@@ -104,10 +104,11 @@ func (s *Server) endControlSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ended":true})
 }
 
-func (s *Server) handleDeviceSessionResponse(deviceID uint64, sessionID string, approved bool) {
+func (s *Server) handleDeviceSessionResponse(deviceID uint64, sessionID string, approved bool) bool {
 	status := "rejected"
 	if approved { status = "active" }
-	_, err := s.db.Exec("UPDATE control_sessions SET status = ?, approved_at = CASE WHEN ? = 'active' THEN UTC_TIMESTAMP() ELSE approved_at END, ended_at = CASE WHEN ? = 'rejected' THEN UTC_TIMESTAMP() ELSE ended_at END, end_reason = CASE WHEN ? = 'rejected' THEN 'tv_rejected' ELSE end_reason END WHERE id = ? AND device_id = ? AND status = 'requested' AND requested_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", status, status, status, status, sessionID, deviceID)
-	if err != nil { s.logger.Printf("session response update failed: %v", err) }
+	result, err := s.db.Exec("UPDATE control_sessions SET status = ?, approved_at = CASE WHEN ? = 'active' THEN UTC_TIMESTAMP() ELSE approved_at END, ended_at = CASE WHEN ? = 'rejected' THEN UTC_TIMESTAMP() ELSE ended_at END, end_reason = CASE WHEN ? = 'rejected' THEN 'tv_rejected' ELSE end_reason END WHERE id = ? AND device_id = ? AND status = 'requested' AND requested_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", status, status, status, status, sessionID, deviceID)
+	if err != nil { s.logger.Printf("session response update failed: %v", err); return false }
+	affected, err := result.RowsAffected()
+	return err == nil && affected == 1
 }
-
