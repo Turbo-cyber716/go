@@ -23,6 +23,7 @@ type tvRegistration struct {
 }
 
 func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
 	if s.deviceToken == "" || r.Header.Get("Authorization") != "Bearer "+s.deviceToken {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
@@ -66,6 +67,7 @@ func (s *Server) registerTV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createPairingCode(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
 	deviceID, ok := s.authenticateDevice(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -88,6 +90,7 @@ func (s *Server) createPairingCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
 	claims, ok := s.authenticate(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -141,6 +144,7 @@ func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
 	claims, ok := s.authenticate(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
