@@ -2,6 +2,8 @@ package com.turbocyber.tclremotecare
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.provider.Settings
 import android.view.Gravity
@@ -34,6 +36,11 @@ class MainActivity : Activity() {
     private lateinit var pairingText: TextView
     private lateinit var logText: TextView
     private var socket: WebSocket? = null
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var reconnectEnabled = false
+    private var reconnectAttempt = 0
+    private var connectionGeneration = 0
+    private val reconnectTask = Runnable { openSocket(connectionGeneration) }
     private val prefs by lazy {
         val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         EncryptedSharedPreferences.create(this, "device_secure_store", masterKey,
@@ -190,14 +197,40 @@ class MainActivity : Activity() {
             statusText.text = "请先完成设备注册。"
             return
         }
-        val wsUrl = baseUrl().replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/v1/ws"
+        val base = baseUrl()
+        if (!base.startsWith("https://") && !base.startsWith("http://")) {
+            statusText.text = "服务端地址格式错误。"
+            return
+        }
+        prefs.edit().putString("server_url", base).apply()
+        reconnectEnabled = true
+        reconnectAttempt = 0
+        connectionGeneration++
+        reconnectHandler.removeCallbacks(reconnectTask)
+        socket?.close(1000, "replace connection")
+        openSocket(connectionGeneration)
+    }
+
+    private fun openSocket(generation: Int) {
+        if (!reconnectEnabled || isFinishing || generation != connectionGeneration) return
+        val token = prefs.getString("device_token", null)
+        val base = prefs.getString("server_url", null)?.trimEnd('/')
+        if (token.isNullOrBlank() || base.isNullOrBlank()) return
+        val wsUrl = base.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/v1/ws"
         val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer $token").build()
-        socket?.close(1000, "reconnect")
+        runOnUiThread { statusText.text = if (reconnectAttempt == 0) "正在连接服务端…" else "正在重新连接（第 ${reconnectAttempt} 次）…" }
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                runOnUiThread { statusText.text = "服务端连接已建立。" }
+                if (generation != connectionGeneration || !reconnectEnabled) {
+                    webSocket.close(1000, "stale connection")
+                    return
+                }
+                reconnectAttempt = 0
+                reconnectHandler.removeCallbacks(reconnectTask)
+                runOnUiThread { statusText.text = "服务端已连接，断线后将自动重连。" }
                 webSocket.send(JSONObject().put("type", "tv.ready").toString())
             }
+
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val message = JSONObject(text)
@@ -211,14 +244,38 @@ class MainActivity : Activity() {
                     }
                 } catch (_: Exception) { }
             }
+
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                runOnUiThread { statusText.text = "连接失败：${t.message}" }
+                if (generation != connectionGeneration || !reconnectEnabled) return
+                runOnUiThread { statusText.text = "连接中断：${t.message ?: "网络异常"}" }
+                scheduleReconnect(generation)
             }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                runOnUiThread { statusText.text = "连接已断开。" }
+                if (generation != connectionGeneration || !reconnectEnabled) return
+                runOnUiThread { statusText.text = "连接已断开，准备自动重连…" }
+                scheduleReconnect(generation)
             }
         })
-        prefs.edit().putString("server_url", baseUrl()).apply()
+    }
+
+    private fun scheduleReconnect(generation: Int) {
+        if (!reconnectEnabled || isFinishing || generation != connectionGeneration) return
+        reconnectHandler.removeCallbacks(reconnectTask)
+        reconnectAttempt++
+        val delaySeconds = (1L shl reconnectAttempt.coerceAtMost(6)).coerceAtMost(60L)
+        runOnUiThread {
+            statusText.text = "连接已断开，${delaySeconds} 秒后自动重连…"
+        }
+        reconnectHandler.postDelayed(reconnectTask, delaySeconds * 1000L)
+    }
+
+    private fun stopSocket() {
+        reconnectEnabled = false
+        connectionGeneration++
+        reconnectHandler.removeCallbacks(reconnectTask)
+        socket?.close(1000, "user stopped")
+        socket = null
     }
 
     private fun appendLog(line: String) {
@@ -226,7 +283,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        socket?.close(1000, "activity destroyed")
+        stopSocket()
         http.dispatcher.executorService.shutdown()
         super.onDestroy()
     }
