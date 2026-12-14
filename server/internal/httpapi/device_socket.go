@@ -1,0 +1,32 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
+	if s.deviceToken == "" || r.Header.Get("Authorization") != "Bearer "+s.deviceToken {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	conn, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil { s.logger.Printf("websocket upgrade: %v", err); return }
+	defer conn.Close()
+	conn.SetReadLimit(8 * 1024)
+	_ = conn.SetReadDeadline(time.Now().Add(70 * time.Second))
+	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(70 * time.Second)) })
+	ticker := time.NewTicker(25 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil { return }
+		}
+	}
+}

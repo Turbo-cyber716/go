@@ -1,0 +1,7 @@
+{
+  "name": "tcl-remote-care-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "nuxt dev --host 0.0.0.0", "build": "nuxt build", "generate": "nuxt generate", "preview": "nuxt preview --host 0.0.0.0" },
+  "dependencies": { "nuxt": "^4.1.0", "vue": "^3.5.0", "vue-router": "^4.5.0" }
+}
