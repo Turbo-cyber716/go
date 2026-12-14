@@ -34,6 +34,17 @@ func (s *Server) sendDeviceCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "device_access_check_failed"); return
 	}
 	if !owned { writeError(w, http.StatusNotFound, "device_not_found"); return }
+	var activeSession bool
+	if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(
+		SELECT 1 FROM control_sessions WHERE device_id = ? AND user_id = ? AND status = 'active'
+	)`, deviceID, claims.UserID).Scan(&activeSession); err != nil {
+		writeError(w, http.StatusInternalServerError, "session_check_failed")
+		return
+	}
+	if !activeSession {
+		writeError(w, http.StatusForbidden, "control_session_required")
+		return
+	}
 	var input struct { Command string `json:"command"` }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json"); return
