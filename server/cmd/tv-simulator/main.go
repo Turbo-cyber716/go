@@ -15,7 +15,9 @@ import (
 
 type message struct {
 	Type string `json:"type"`
-	DeviceID string `json:"device_id,omitempty"`
+	CommandID string `json:"command_id,omitempty"`
+	Command string `json:"command,omitempty"`
+	Status string `json:"status,omitempty"`
 	At time.Time `json:"at,omitempty"`
 }
 
@@ -24,10 +26,7 @@ func main() {
 	token := flag.String("token", "", "device token")
 	name := flag.String("name", "Windows TV Simulator", "simulator display name")
 	flag.Parse()
-	if *token == "" {
-		log.Fatal("missing -token; register a development device first")
-	}
-
+	if *token == "" { log.Fatal("missing -token; register a development device first") }
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+*token)
 	conn, response, err := websocket.DefaultDialer.Dial(*endpoint, headers)
@@ -37,22 +36,21 @@ func main() {
 	}
 	defer conn.Close()
 	log.Printf("%s connected to %s", *name, *endpoint)
-
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for {
 			_, payload, err := conn.ReadMessage()
 			if err != nil { log.Printf("connection closed: %v", err); return }
-			var incoming map[string]any
-			if json.Unmarshal(payload, &incoming) == nil {
-				log.Printf("received server message: %v", incoming)
-			} else {
-				log.Printf("received server frame: %s", payload)
-			}
+			var incoming message
+			if json.Unmarshal(payload, &incoming) != nil { log.Printf("received frame: %s", payload); continue }
+			if incoming.Type == "remote.command" {
+				log.Printf("REMOTE KEY: %s (%s)", incoming.Command, incoming.CommandID)
+				ack := message{Type: "command.ack", CommandID: incoming.CommandID, Status: "simulated", At: time.Now().UTC()}
+				if err := conn.WriteJSON(ack); err != nil { log.Printf("ack failed: %v", err); return }
+			} else { log.Printf("received server message: %+v", incoming) }
 		}
 	}()
-
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	_ = conn.WriteJSON(message{Type: "simulator.ready", At: time.Now().UTC()})
@@ -63,13 +61,9 @@ func main() {
 		case <-signals:
 			_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "simulator stopped"))
 			return
-		case <-done:
-			return
+		case <-done: return
 		case <-ticker.C:
-			if err := conn.WriteJSON(message{Type: "simulator.heartbeat", At: time.Now().UTC()}); err != nil {
-				log.Printf("heartbeat failed: %v", err)
-				return
-			}
+			if err := conn.WriteJSON(message{Type: "simulator.heartbeat", At: time.Now().UTC()}); err != nil { log.Printf("heartbeat failed: %v", err); return }
 		}
 	}
 }
