@@ -19,6 +19,8 @@ type message struct {
 	CommandID string `json:"command_id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Status string `json:"status,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	Approved bool `json:"approved,omitempty"`
 	At time.Time `json:"at,omitempty"`
 }
 
@@ -26,6 +28,7 @@ func main() {
 	endpoint := flag.String("url", "ws://127.0.0.1:8080/api/v1/ws", "WebSocket endpoint")
 	token := flag.String("token", "", "device token")
 	name := flag.String("name", "Windows TV Simulator", "simulator display name")
+	autoApprove := flag.Bool("auto-approve-sessions", false, "automatically approve remote control sessions (simulator only)")
 	flag.Parse()
 	if *token == "" { log.Fatal("missing -token; register a development device first") }
 	headers := http.Header{}
@@ -46,7 +49,16 @@ func main() {
 			if err != nil { log.Printf("connection closed: %v", err); return }
 			var incoming message
 			if json.Unmarshal(payload, &incoming) != nil { log.Printf("received frame: %s", payload); continue }
-			if incoming.Type == "remote.command" {
+			if incoming.Type == "session.requested" {
+				approved := *autoApprove
+				log.Printf("CONTROL SESSION REQUEST: %s (auto-approved=%t)", incoming.SessionID, approved)
+				writeMu.Lock()
+				err := conn.WriteJSON(message{Type: "session.response", SessionID: incoming.SessionID, Approved: approved})
+				writeMu.Unlock()
+				if err != nil { log.Printf("session response failed: %v", err); return }
+			} else if incoming.Type == "session.ended" {
+				log.Printf("CONTROL SESSION ENDED: %s", incoming.SessionID)
+			} else if incoming.Type == "remote.command" {
 				log.Printf("REMOTE KEY: %s (%s)", incoming.Command, incoming.CommandID)
 				ack := message{Type: "command.ack", CommandID: incoming.CommandID, Status: "simulated", At: time.Now().UTC()}
 				writeMu.Lock()
