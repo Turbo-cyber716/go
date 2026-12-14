@@ -27,6 +27,9 @@ func main() {
 	if len(cfg.JWTSecret) < 32 {
 		logger.Fatal("JWT_SECRET must contain at least 32 characters")
 	}
+	if len(cfg.AdminAPIKey) < 32 {
+		logger.Fatal("ADMIN_API_KEY must contain at least 32 characters")
+	}
 
 	var db *sql.DB
 	if cfg.MySQLDSN != "" {
