@@ -21,7 +21,7 @@ Body:
 {"command":"up"}
 ```
 允许命令：`up`、`down`、`left`、`right`、`enter`、`back`、`home`、`volume_up`、`volume_down`、`mute`。
-成功返回 HTTP 202 和 command_id；设备离线返回 409；非本人设备返回 404。服务端只接受固定命令白名单，不接受任意 shell、文本注入或系统命令。
+设备收到并 ACK 时返回 HTTP 200，包含 command_id 和设备执行状态（executed 或 unsupported_or_permission_disabled）；4 秒内未收到 ACK 时返回 HTTP 202，状态为 pending；设备离线返回 409；非本人设备返回 404。服务端只接受固定命令白名单，不接受任意 shell、文本注入或系统命令。
 
 ## 设备 WebSocket
 GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
@@ -31,9 +31,9 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 ```
 设备应回传：
 ```json
-{"type":"command.ack","command_id":"...","status":"received"}
+{"type":"command.ack","command_id":"...","status":"executed"}
 ```
-连接保持使用服务端 Ping/Pong；设备断线后状态转为 offline。
+连接保持使用服务端 Ping/Pong；设备断线后状态转为 offline。服务端会将 ACK 与等待中的 HTTP 命令请求关联，并将设备执行结果返回网页端。
 
 ## 安全与当前限制
 当前电视首次注册仍依赖服务端开发引导 token，正式 APK 前必须替换为安全的一次性设备引导流程。遥控命令链当前属于开发联调能力，正式远程控制前还需加入电视端明确授权的控制会话、审计与撤销机制。屏幕采集必须由电视端用户主动授权，不能静默绕过 Android MediaProjection。
