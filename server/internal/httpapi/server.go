@@ -40,6 +40,10 @@ func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logg
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/me", s.me)
+	mux.HandleFunc("POST /api/v1/tv/register", s.registerTV)
+	mux.HandleFunc("POST /api/v1/tv/pairing-code", s.createPairingCode)
+	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
+	mux.HandleFunc("GET /api/v1/devices", s.listDevices)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
 }
