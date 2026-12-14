@@ -5,10 +5,16 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+type deviceConnection struct {
+	conn *websocket.Conn
+	writeMu sync.Mutex
+}
 
 type Server struct {
 	db *sql.DB
@@ -17,6 +23,8 @@ type Server struct {
 	allowedOrigins map[string]struct{}
 	logger *log.Logger
 	upgrader websocket.Upgrader
+	connectionsMu sync.RWMutex
+	connections map[uint64]*deviceConnection
 }
 
 func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
@@ -24,10 +32,9 @@ func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logg
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, deviceToken: token, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger}
+	s := &Server{db: db, deviceToken: token, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection)}
 	s.upgrader = websocket.Upgrader{
-		ReadBufferSize: 1024,
-		WriteBufferSize: 1024,
+		ReadBufferSize: 1024, WriteBufferSize: 1024,
 		CheckOrigin: func(r *http.Request) bool {
 			origin := r.Header.Get("Origin")
 			if origin == "" { return true }
@@ -44,6 +51,7 @@ func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logg
 	mux.HandleFunc("POST /api/v1/tv/pairing-code", s.createPairingCode)
 	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
 	mux.HandleFunc("GET /api/v1/devices", s.listDevices)
+	mux.HandleFunc("POST /api/v1/devices/{id}/commands", s.sendDeviceCommand)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
 }
@@ -52,19 +60,13 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
-			if _, ok := s.allowedOrigins[origin]; !ok {
-				http.Error(w, "origin not allowed", http.StatusForbidden)
-				return
-			}
+			if _, ok := s.allowedOrigins[origin]; !ok { http.Error(w, "origin not allowed", http.StatusForbidden); return }
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		}
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
+		if r.Method == http.MethodOptions { w.WriteHeader(http.StatusNoContent); return }
 		next.ServeHTTP(w, r)
 	})
 }
