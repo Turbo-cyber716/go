@@ -21,20 +21,25 @@ func main() {
 	cfg := config.Load()
 	logger := log.New(os.Stdout, "tcl-remote-care ", log.LstdFlags|log.LUTC)
 
+	if cfg.JWTSecret == "" {
+		logger.Fatal("JWT_SECRET is required and must contain at least 32 characters")
+	}
+	if len(cfg.JWTSecret) < 32 {
+		logger.Fatal("JWT_SECRET must contain at least 32 characters")
+	}
+
 	var db *sql.DB
 	if cfg.MySQLDSN != "" {
 		var err error
 		db, err = sql.Open("mysql", cfg.MySQLDSN)
-		if err != nil {
-			logger.Fatalf("open mysql: %v", err)
-		}
+		if err != nil { logger.Fatalf("open mysql: %v", err) }
 		defer db.Close()
 		db.SetMaxOpenConns(10)
 		db.SetMaxIdleConns(5)
 		db.SetConnMaxLifetime(5 * time.Minute)
 	}
 
-	handler := httpapi.New(db, cfg.DeviceBootstrapToken, strings.Split(cfg.AllowedOrigins, ","), logger)
+	handler := httpapi.New(db, cfg.DeviceBootstrapToken, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger)
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -48,7 +53,5 @@ func main() {
 	<-ctx.Done()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		logger.Printf("graceful shutdown: %v", err)
-	}
+	if err := server.Shutdown(shutdownCtx); err != nil { logger.Printf("graceful shutdown: %v", err) }
 }
