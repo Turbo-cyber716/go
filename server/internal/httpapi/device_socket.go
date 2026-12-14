@@ -8,7 +8,8 @@ import (
 )
 
 func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
-	if s.deviceToken == "" || r.Header.Get("Authorization") != "Bearer "+s.deviceToken {
+	deviceID, ok := s.authenticateDevice(r)
+	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -18,10 +19,15 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	_, _ = s.db.ExecContext(r.Context(), "UPDATE tv_devices SET status = 'online', last_seen_at = UTC_TIMESTAMP() WHERE id = ?", deviceID)
+	defer func() {
+		_, _ = s.db.Exec("UPDATE tv_devices SET status = 'offline' WHERE id = ?", deviceID)
+	}()
 
 	conn.SetReadLimit(8 * 1024)
 	_ = conn.SetReadDeadline(time.Now().Add(70 * time.Second))
 	conn.SetPongHandler(func(string) error {
+		_, _ = s.db.Exec("UPDATE tv_devices SET last_seen_at = UTC_TIMESTAMP() WHERE id = ?", deviceID)
 		return conn.SetReadDeadline(time.Now().Add(70 * time.Second))
 	})
 
