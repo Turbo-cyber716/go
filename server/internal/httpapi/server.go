@@ -54,6 +54,7 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	mux.HandleFunc("POST /api/v1/tv/pairing-code", s.createPairingCode)
 	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
 	mux.HandleFunc("GET /api/v1/devices", s.listDevices)
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", s.unpairDevice)
 	mux.HandleFunc("POST /api/v1/devices/{id}/commands", s.sendDeviceCommand)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
