@@ -29,6 +29,19 @@ const submit = async () => {
   }
 }
 
+onMounted(async () => {
+  const token = localStorage.getItem('tclrc_access_token')
+  if (!token) return
+  try {
+    currentUser.value = await $fetch<{ id: number; email: string }>('/api/v1/auth/me', {
+      baseURL: config.public.apiBase,
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    localStorage.removeItem('tclrc_access_token')
+  }
+})
+
 const logout = () => {
   localStorage.removeItem('tclrc_access_token')
   currentUser.value = null
