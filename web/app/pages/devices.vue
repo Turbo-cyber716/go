@@ -89,6 +89,7 @@ const sendCommand = async (command: string) => {
       executed: '电视已执行',
       unsupported_or_permission_disabled: '电视未执行：不支持该操作或未开启辅助权限',
       pending: '指令已发送，电视暂未返回结果',
+      simulated: 'Windows 模拟器已接收（不代表真实电视已执行）',
     }
     message.value = `${labels[result.status] || '电视返回未知状态'}：${command}（${result.command_id.slice(0, 8)}）`
   } catch (error: any) {
