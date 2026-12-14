@@ -1,6 +1,7 @@
 package com.turbocyber.tclremotecare
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +41,7 @@ class MainActivity : Activity() {
     private var reconnectEnabled = false
     private var reconnectAttempt = 0
     private var connectionGeneration = 0
+    private var activeControlSessionId: String? = null
     private val reconnectTask = Runnable { openSocket(connectionGeneration) }
     private val prefs by lazy {
         val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -234,13 +236,40 @@ class MainActivity : Activity() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val message = JSONObject(text)
-                    if (message.optString("type") == "remote.command") {
-                        val commandId = message.optString("command_id")
-                        val command = message.optString("command")
-                        val executed = RemoteAccessibilityService.active?.execute(command) == true
-                        val ackStatus = if (executed) "executed" else "unsupported_or_permission_disabled"
-                        runOnUiThread { appendLog("遥控指令：$command，结果：$ackStatus") }
-                        webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", ackStatus).toString())
+                    when (message.optString("type")) {
+                        "session.requested" -> {
+                            val sessionId = message.optString("session_id")
+                            runOnUiThread {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("远程控制请求")
+                                    .setMessage("有人请求控制这台电视。只有你确认后，网页端才能发送遥控指令。")
+                                    .setCancelable(false)
+                                    .setPositiveButton("允许本次控制") { _, _ ->
+                                        activeControlSessionId = sessionId
+                                        webSocket.send(JSONObject().put("type", "session.response").put("session_id", sessionId).put("approved", true).toString())
+                                        statusText.text = "已授权远程控制。你可以随时结束应用连接。"
+                                        appendLog("已批准控制会话：$sessionId")
+                                    }
+                                    .setNegativeButton("拒绝") { _, _ ->
+                                        activeControlSessionId = null
+                                        webSocket.send(JSONObject().put("type", "session.response").put("session_id", sessionId).put("approved", false).toString())
+                                        appendLog("已拒绝控制请求：$sessionId")
+                                    }
+                                    .show()
+                            }
+                        }
+                        "session.ended" -> {
+                            activeControlSessionId = null
+                            runOnUiThread { statusText.text = "远程控制会话已结束。" }
+                        }
+                        "remote.command" -> {
+                            val commandId = message.optString("command_id")
+                            val command = message.optString("command")
+                            val executed = activeControlSessionId != null && RemoteAccessibilityService.active?.execute(command) == true
+                            val ackStatus = if (executed) "executed" else "unsupported_or_permission_disabled"
+                            runOnUiThread { appendLog("遥控指令：$command，结果：$ackStatus") }
+                            webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", ackStatus).toString())
+                        }
                     }
                 } catch (_: Exception) { }
             }
@@ -274,6 +303,7 @@ class MainActivity : Activity() {
         reconnectEnabled = false
         connectionGeneration++
         reconnectHandler.removeCallbacks(reconnectTask)
+        activeControlSessionId = null
         socket?.close(1000, "user stopped")
         socket = null
     }
