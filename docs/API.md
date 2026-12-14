@@ -1,57 +1,39 @@
-# API v1（阶段二）
+# API v1
 
-所有请求使用 JSON；生产环境必须使用 HTTPS/WSS。
+所有请求使用 JSON；生产环境必须使用 HTTPS/WSS。用户 API 使用 `Authorization: Bearer <access_token>`，电视 WebSocket 使用设备独立 token。
 
-## 注册
-POST /api/v1/auth/register
+## 账号
+- POST `/api/v1/auth/register`：邮箱、密码（10–72 字节），返回 24 小时 access token。
+- POST `/api/v1/auth/login`：登录。
+- GET `/api/v1/auth/me`：当前用户。
+
+## 电视注册与绑定（开发阶段）
+- POST `/api/v1/tv/register`：使用服务端 `DEVICE_BOOTSTRAP_TOKEN` 注册电视，返回一次性设备 token。全局引导 token 仅用于本地开发，严禁打包进 APK。
+- POST `/api/v1/tv/pairing-code`：电视使用设备 token 生成 6 位、5 分钟有效配对码。
+- POST `/api/v1/devices/pair`：用户提交配对码绑定电视。
+- GET `/api/v1/devices`：列出当前账号已绑定设备。
+
+## 遥控命令
+POST `/api/v1/devices/{id}/commands`
+Header: `Authorization: Bearer <access_token>`
+Body:
 ```json
-{"email":"user@example.com","password":"at-least-10-characters"}
+{"command":"up"}
 ```
-成功返回 24 小时 Bearer access token。邮箱唯一；密码长度 10–72 字节，使用 bcrypt 哈希。
+允许命令：`up`、`down`、`left`、`right`、`enter`、`back`、`home`、`volume_up`、`volume_down`、`mute`。
+成功返回 HTTP 202 和 command_id；设备离线返回 409；非本人设备返回 404。服务端只接受固定命令白名单，不接受任意 shell、文本注入或系统命令。
 
-## 登录
-POST /api/v1/auth/login
-请求体与注册相同。凭据错误统一返回 401。
-
-## 当前用户
-GET /api/v1/auth/me
-Header: Authorization: Bearer <access_token>
-
-## 健康检查
-GET /api/v1/health
-
-## 设备 WebSocket（开发引导）
-GET /api/v1/ws
-当前仍使用 DEVICE_BOOTSTRAP_TOKEN，仅用于开发联调；正式设备连接必须迁移为设备独立凭证，不能将共享引导令牌打包进 APK。
-
-## 电视设备注册（开发引导）
-POST /api/v1/tv/register
-Header: Authorization: Bearer <DEVICE_BOOTSTRAP_TOKEN>
+## 设备 WebSocket
+GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
+服务端向设备发送：
 ```json
-{"device_uuid":"stable-installation-uuid","device_name":"Living Room TV","manufacturer":"TCL","model":"Android TV","android_version":"12","app_version":"0.1.0"}
+{"type":"remote.command","command_id":"...","command":"up","created_at":"..."}
 ```
-成功返回一次性设备凭证。设备端必须安全保存 device_token，不得写入日志或明文同步。
-
-## 电视生成配对码
-POST /api/v1/tv/pairing-code
-Header: Authorization: Bearer <device_token>
-返回 6 位一次性配对码，有效期 5 分钟。
-
-## 网页绑定设备
-POST /api/v1/devices/pair
-Header: Authorization: Bearer <access_token>
+设备应回传：
 ```json
-{"code":"123456"}
+{"type":"command.ack","command_id":"...","status":"received"}
 ```
-配对码只能成功消费一次。
+连接保持使用服务端 Ping/Pong；设备断线后状态转为 offline。
 
-## 当前账号的设备列表
-GET /api/v1/devices
-Header: Authorization: Bearer <access_token>
-
-## 设备在线连接
-GET /api/v1/ws
-Header: Authorization: Bearer <device_token>
-设备通过 WSS 保持连接，服务端根据连接生命周期更新在线状态和最后心跳时间。
-
-注意：电视注册目前使用服务端引导令牌，仅供开发联调。正式发布前必须替换为安全的设备首次注册/配对引导机制；不能将全局引导令牌硬编码到公开 APK 中。
+## 安全与当前限制
+当前电视首次注册仍依赖服务端开发引导 token，正式 APK 前必须替换为安全的一次性设备引导流程。遥控命令链当前属于开发联调能力，正式远程控制前还需加入电视端明确授权的控制会话、审计与撤销机制。屏幕采集必须由电视端用户主动授权，不能静默绕过 Android MediaProjection。
