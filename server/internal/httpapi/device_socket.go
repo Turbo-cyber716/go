@@ -41,7 +41,11 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 		for {
 			_, payload, err := conn.ReadMessage()
 			if err != nil { readErr <- err; return }
-			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"` }
+			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"`; SessionID string `json:"session_id"`; Approved bool `json:"approved"` }
+			if json.Unmarshal(payload, &event) == nil && event.Type == "session.response" {
+				s.handleDeviceSessionResponse(deviceID, event.SessionID, event.Approved)
+				continue
+			}
 			if json.Unmarshal(payload, &event) == nil && event.Type == "command.ack" {
 				s.logger.Printf("device %d acknowledged command %s: %s", deviceID, event.CommandID, event.Status)
 				client.pendingMu.Lock()
