@@ -24,6 +24,7 @@ go run ./cmd/server
 ## 设备一次性注册
 服务端启动后，管理员创建一次性注册码：
 ```powershell
+$env:ADMIN_API_KEY = "与 server/.env 中配置的密钥保持一致"
 $headers = @{ Authorization = "Bearer $env:ADMIN_API_KEY" }
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/admin/device-enrollment-codes" -Headers $headers
 ```
