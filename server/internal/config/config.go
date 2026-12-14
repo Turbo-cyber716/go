@@ -12,6 +12,7 @@ type Config struct {
 	AdminAPIKey string
 	JWTSecret string
 	AllowedOrigins string
+	WebStaticDir string
 }
 
 func Load() Config {
@@ -22,6 +23,7 @@ func Load() Config {
 		AdminAPIKey: os.Getenv("ADMIN_API_KEY"),
 		JWTSecret: os.Getenv("JWT_SECRET"),
 		AllowedOrigins: value("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
+		WebStaticDir: os.Getenv("WEB_STATIC_DIR"),
 	}
 }
 
