@@ -1,0 +1,24 @@
+# Secrets and local environment files
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.production.example
+!server/.env.example
+
+# JavaScript / Nuxt
+**/node_modules/
+web/.nuxt/
+web/.output/
+
+# Android / Gradle
+**/.gradle/
+**/build/
+**/local.properties
+*.apk
+*.aab
+
+# Local logs and editor files
+*.log
+.idea/
+.vscode/
