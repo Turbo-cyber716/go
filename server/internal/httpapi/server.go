@@ -13,17 +13,18 @@ import (
 type Server struct {
 	db *sql.DB
 	deviceToken string
+	jwtSecret []byte
 	allowedOrigins map[string]struct{}
 	logger *log.Logger
 	upgrader websocket.Upgrader
 }
 
-func New(db *sql.DB, token string, origins []string, logger *log.Logger) http.Handler {
+func New(db *sql.DB, token, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, deviceToken: token, allowedOrigins: allowed, logger: logger}
+	s := &Server{db: db, deviceToken: token, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger}
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize: 1024,
 		WriteBufferSize: 1024,
@@ -36,6 +37,9 @@ func New(db *sql.DB, token string, origins []string, logger *log.Logger) http.Ha
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", s.health)
+	mux.HandleFunc("POST /api/v1/auth/register", s.register)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.HandleFunc("GET /api/v1/auth/me", s.me)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.logRequests(mux)
 }
