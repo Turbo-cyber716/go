@@ -10,6 +10,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    buildFeatures {
+        buildConfig = true
+    }
     defaultConfig {
         applicationId = "com.turbocyber.tclremotecare"
         minSdk = 23
