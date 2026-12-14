@@ -80,6 +80,8 @@ func (s *Server) sendDeviceCommand(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"accepted": true, "command_id": message.ID, "status": status})
 	case <-time.After(4 * time.Second):
 		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "command_id": message.ID, "status": "pending"})
+	case <-client.closed:
+		writeError(w, http.StatusConflict, "device_connection_lost")
 	case <-r.Context().Done():
 		return
 	}
