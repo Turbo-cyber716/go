@@ -40,6 +40,12 @@ jobs:
       - name: Build
         working-directory: web
         run: npm run build
+      - name: Install Chromium for browser tests
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Test browser WebRTC loopback
+        working-directory: web
+        run: npm run test:e2e
 
   android:
     runs-on: ubuntu-latest
