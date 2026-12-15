@@ -27,6 +27,7 @@ let pendingRemoteCandidates: RTCIceCandidateInit[] = []
 const headers = computed(() => ({ Authorization: `Bearer ${token.value}` }))
 const selectedDevice = computed(() => devices.value.find(device => device.id === selectedId.value) || null)
 watch(selectedId, () => { sessionStatus.value = 'none'; sessionId.value = ''; void loadControlSession() })
+watch(sessionStatus, (status) => { if (status !== 'active' && viewing.value) void stopLiveView(false) })
 const loadDevices = async (silent = false) => {
   if (!token.value || refreshingDevices) return
   refreshingDevices = true
@@ -182,6 +183,7 @@ const startLiveView = async () => {
       }
     }
     signalPollTimer = setInterval(() => { void pollWebRTCSignals() }, 700)
+    peer.addTransceiver('video', { direction: 'recvonly' })
     const offer = await peer.createOffer()
     await peer.setLocalDescription(offer)
     await sendWebRTCSignal('offer', { type: offer.type, sdp: offer.sdp || '' })
