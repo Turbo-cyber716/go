@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,6 +17,29 @@ type iceServer struct {
 	Username       string   `json:"username,omitempty"`
 	Credential     string   `json:"credential,omitempty"`
 	CredentialType string   `json:"credentialType,omitempty"`
+}
+
+func buildICEServers(turnURLs []string, secret string, userID uint64, now time.Time, ttl time.Duration) ([]iceServer, error) {
+	servers := []iceServer{{URLs: []string{"stun:stun.l.google.com:19302"}}}
+	if len(turnURLs) == 0 {
+		return servers, nil
+	}
+	if len(secret) < 32 {
+		return nil, errors.New("turn_not_configured")
+	}
+	urls := make([]string, 0, len(turnURLs))
+	for _, raw := range turnURLs {
+		value := strings.TrimSpace(raw)
+		if strings.HasPrefix(value, "turn:") || strings.HasPrefix(value, "turns:") {
+			urls = append(urls, value)
+		}
+	}
+	if len(urls) == 0 {
+		return nil, errors.New("turn_urls_invalid")
+	}
+	username, credential := turnRESTCredentials(secret, userID, now, ttl)
+	servers = append(servers, iceServer{URLs: urls, Username: username, Credential: credential, CredentialType: "password"})
+	return servers, nil
 }
 
 func turnRESTCredentials(secret string, userID uint64, now time.Time, ttl time.Duration) (string, string) {
@@ -61,27 +85,10 @@ func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	servers := []iceServer{{URLs: []string{"stun:stun.l.google.com:19302"}}}
-	if len(s.turnURLs) > 0 {
-		if len(s.turnSharedSecret) < 32 {
-			writeError(w, http.StatusServiceUnavailable, "turn_not_configured")
-			return
-		}
-		urls := make([]string, 0, len(s.turnURLs))
-		for _, raw := range s.turnURLs {
-			value := strings.TrimSpace(raw)
-			if strings.HasPrefix(value, "turn:") || strings.HasPrefix(value, "turns:") {
-				urls = append(urls, value)
-			}
-		}
-		if len(urls) == 0 {
-			writeError(w, http.StatusServiceUnavailable, "turn_urls_invalid")
-			return
-		}
-		username, credential := turnRESTCredentials(s.turnSharedSecret, credentialUserID, time.Now(), s.turnCredentialTTL)
-		servers = append(servers, iceServer{
-			URLs: urls, Username: username, Credential: credential, CredentialType: "password",
-		})
+	servers, err := buildICEServers(s.turnURLs, s.turnSharedSecret, credentialUserID, time.Now(), s.turnCredentialTTL)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store, private")
 	w.Header().Set("Pragma", "no-cache")
