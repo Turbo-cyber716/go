@@ -248,7 +248,13 @@ class MainActivity : Activity() {
     }
 
     private fun stopScreenCapture() {
+        val currentSessionId = activeControlSessionId
+        if (!currentSessionId.isNullOrBlank()) {
+            socket?.send(JSONObject().put("type", "webrtc.signal").put("session_id", currentSessionId)
+                .put("signal_type", "end").put("payload", JSONObject().put("reason", "tv_user_stopped")).toString())
+        }
         stopService(Intent(this, ScreenCaptureService::class.java))
+        ScreenCaptureService.signalSender = null
         screenCaptureActive = false
         pendingCaptureSessionId = null
         appendLog("已请求停止屏幕共享。")
@@ -291,6 +297,13 @@ class MainActivity : Activity() {
                 }
                 reconnectAttempt = 0
                 reconnectHandler.removeCallbacks(reconnectTask)
+                ScreenCaptureService.signalSender = { signalType, payload ->
+                    val currentSessionId = activeControlSessionId
+                    if (!currentSessionId.isNullOrBlank()) {
+                        webSocket.send(JSONObject().put("type", "webrtc.signal").put("session_id", currentSessionId)
+                            .put("signal_type", signalType).put("payload", payload).toString())
+                    }
+                }
                 runOnUiThread { statusText.text = "服务端已连接，断线后将自动重连。" }
                 webSocket.send(JSONObject().put("type", "tv.ready").toString())
             }
@@ -320,6 +333,9 @@ class MainActivity : Activity() {
                                     .show()
                             }
                         }
+                        "webrtc.signal" -> {
+                            ScreenCaptureService.active?.handleSignal(message.optString("signal_type"), message.optJSONObject("payload"))
+                        }
                         "session.ended" -> {
                             activeControlSessionId = null
                             runOnUiThread {
@@ -342,14 +358,22 @@ class MainActivity : Activity() {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (generation != connectionGeneration || !reconnectEnabled) return
                 activeControlSessionId = null
-                runOnUiThread { statusText.text = "连接中断：${t.message ?: "网络异常"}" }
+                ScreenCaptureService.signalSender = null
+                runOnUiThread {
+                    stopScreenCapture()
+                    statusText.text = "连接中断：${t.message ?: "网络异常"}"
+                }
                 scheduleReconnect(generation)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (generation != connectionGeneration || !reconnectEnabled) return
                 activeControlSessionId = null
-                runOnUiThread { statusText.text = "连接已断开，准备自动重连…" }
+                ScreenCaptureService.signalSender = null
+                runOnUiThread {
+                    stopScreenCapture()
+                    statusText.text = "连接已断开，准备自动重连…"
+                }
                 scheduleReconnect(generation)
             }
         })
