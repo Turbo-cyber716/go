@@ -22,6 +22,12 @@ type deviceConnection struct {
 
 type simulatorTicket struct { deviceID uint64; expiresAt time.Time }
 
+type Options struct {
+	TURNURLs []string
+	TURNSharedSecret string
+	TURNCredentialTTL time.Duration
+}
+
 type Server struct {
 	db *sql.DB
 	adminAPIKey string
@@ -33,14 +39,22 @@ type Server struct {
 	connections map[uint64]*deviceConnection
 	simulatorTicketsMu sync.Mutex
 	simulatorTickets map[string]simulatorTicket
+	turnURLs []string
+	turnSharedSecret string
+	turnCredentialTTL time.Duration
 }
 
-func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
+func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *log.Logger, options ...Options) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection), simulatorTickets: make(map[string]simulatorTicket)}
+	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection), simulatorTickets: make(map[string]simulatorTicket), turnCredentialTTL: 10 * time.Minute}
+	if len(options) > 0 {
+		s.turnURLs = options[0].TURNURLs
+		s.turnSharedSecret = options[0].TURNSharedSecret
+		if options[0].TURNCredentialTTL >= time.Minute && options[0].TURNCredentialTTL <= time.Hour { s.turnCredentialTTL = options[0].TURNCredentialTTL }
+	}
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize: 1024, WriteBufferSize: 1024,
 		CheckOrigin: func(r *http.Request) bool {
@@ -67,6 +81,7 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	mux.HandleFunc("POST /api/v1/sessions/{sessionID}/end", s.endControlSession)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionID}/signals", s.postWebRTCSignal)
 	mux.HandleFunc("GET /api/v1/sessions/{sessionID}/signals", s.getWebRTCSignals)
+	mux.HandleFunc("GET /api/v1/sessions/{sessionID}/ice-servers", s.getICEServers)
 	mux.HandleFunc("POST /api/v1/devices/{id}/commands", s.sendDeviceCommand)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
