@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type iceServer struct {
@@ -55,8 +56,13 @@ func validTURNURL(raw string) bool {
 		address = address[:index]
 	}
 	host, portText, err := net.SplitHostPort(address)
-	if err != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " /@?#") {
+	if err != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, "/@?#") {
 		return false
+	}
+	for _, character := range host {
+		if unicode.IsSpace(character) || unicode.IsControl(character) {
+			return false
+		}
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
