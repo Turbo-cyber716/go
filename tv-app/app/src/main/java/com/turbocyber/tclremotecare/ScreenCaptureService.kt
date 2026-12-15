@@ -4,6 +4,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
@@ -41,6 +44,7 @@ class ScreenCaptureService : Service() {
     private var videoTrack: VideoTrack? = null
     private var textureHelper: SurfaceTextureHelper? = null
     private var sessionId: String? = null
+    private val httpClient = OkHttpClient()
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
 
     override fun onCreate() {
@@ -64,7 +68,9 @@ class ScreenCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
         sessionId = intent?.getStringExtra(EXTRA_SESSION_ID)
-        if (resultCode == 0 || resultData == null || sessionId.isNullOrBlank()) {
+        val serverUrl = intent?.getStringExtra(EXTRA_SERVER_URL)?.trimEnd('/')
+        val deviceToken = intent?.getStringExtra(EXTRA_DEVICE_TOKEN)
+        if (resultCode == 0 || resultData == null || sessionId.isNullOrBlank() || serverUrl.isNullOrBlank() || deviceToken.isNullOrBlank()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -77,18 +83,65 @@ class ScreenCaptureService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        return try {
-            startWebRTC(resultData)
-            Log.i(TAG, "Screen capture service ready for session " + sessionId)
-            START_NOT_STICKY
-        } catch (error: Exception) {
-            Log.e(TAG, "Unable to start WebRTC screen capture", error)
-            stopSelf()
-            START_NOT_STICKY
-        }
+        loadICEServers(resultData, serverUrl, deviceToken, sessionId!!)
+        return START_NOT_STICKY
     }
 
-    private fun startWebRTC(permissionData: Intent) {
+    private fun loadICEServers(permissionData: Intent, serverUrl: String, deviceToken: String, activeSessionId: String) {
+        val request = Request.Builder()
+            .url("$serverUrl/api/v1/sessions/$activeSessionId/ice-servers")
+            .header("Authorization", "Bearer $deviceToken")
+            .get()
+            .build()
+        Thread {
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("ICE configuration request failed: HTTP ${response.code}")
+                    }
+                    val payload = JSONObject(body)
+                    val entries = payload.getJSONArray("ice_servers")
+                    val servers = mutableListOf<PeerConnection.IceServer>()
+                    for (index in 0 until entries.length()) {
+                        val item = entries.getJSONObject(index)
+                        val rawUrls = item.opt("urls")
+                        val urls = if (rawUrls is JSONArray) {
+                            (0 until rawUrls.length()).map { rawUrls.getString(it) }
+                        } else {
+                            listOf(item.optString("urls"))
+                        }
+                        val username = item.optString("username")
+                        val password = item.optString("credential")
+                        urls.filter { it.isNotBlank() }.forEach { url ->
+                            val builder = PeerConnection.IceServer.builder(url)
+                            if (username.isNotBlank() && password.isNotBlank()) {
+                                builder.setUsername(username).setPassword(password)
+                            }
+                            servers.add(builder.createIceServer())
+                        }
+                    }
+                    if (servers.isEmpty()) throw IllegalStateException("Server returned no ICE servers")
+                    mainHandler.post {
+                        if (active === this && sessionId == activeSessionId) {
+                            try {
+                                startWebRTC(permissionData, servers)
+                                Log.i(TAG, "Screen capture service ready for session $activeSessionId")
+                            } catch (error: Exception) {
+                                Log.e(TAG, "Unable to start WebRTC screen capture", error)
+                                stopSelf()
+                            }
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to load session ICE configuration", error)
+                mainHandler.post { if (active === this) stopSelf() }
+            }
+        }.start()
+    }
+
+    private fun startWebRTC(permissionData: Intent, iceServers: List<PeerConnection.IceServer>) {
         if (factoryInitialized.compareAndSet(false, true)) {
             try {
                 PeerConnectionFactory.initialize(
@@ -107,9 +160,6 @@ class ScreenCaptureService : Service() {
             .createPeerConnectionFactory()
         factory = peerFactory
 
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        )
         val config = PeerConnection.RTCConfiguration(iceServers)
         peerConnection = peerFactory.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
@@ -272,6 +322,8 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val EXTRA_SESSION_ID = "control_session_id"
+        const val EXTRA_SERVER_URL = "server_url"
+        const val EXTRA_DEVICE_TOKEN = "device_token"
         @Volatile var active: ScreenCaptureService? = null
             private set
         @Volatile var signalSender: ((String, JSONObject) -> Unit)? = null
