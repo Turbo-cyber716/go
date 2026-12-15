@@ -30,7 +30,7 @@ func Load() Config {
 		WebStaticDir: os.Getenv("WEB_STATIC_DIR"),
 		TURNURLs: os.Getenv("TURN_URLS"),
 		TURNSharedSecret: os.Getenv("TURN_SHARED_SECRET"),
-		TURNCredentialTTL: durationValue("TURN_CREDENTIAL_TTL", 10*time.Minute),
+		TURNCredentialTTL: durationValue("TURN_CREDENTIAL_TTL", 35*time.Minute),
 	}
 }
 
