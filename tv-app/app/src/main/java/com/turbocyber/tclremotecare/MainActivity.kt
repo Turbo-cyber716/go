@@ -297,6 +297,9 @@ class MainActivity : Activity() {
                 }
                 reconnectAttempt = 0
                 reconnectHandler.removeCallbacks(reconnectTask)
+                ScreenCaptureService.onStopped = {
+                    runOnUiThread { screenCaptureActive = false }
+                }
                 ScreenCaptureService.signalSender = { signalType, payload ->
                     val currentSessionId = activeControlSessionId
                     if (!currentSessionId.isNullOrBlank()) {
@@ -407,6 +410,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopScreenCapture()
+        ScreenCaptureService.onStopped = null
         stopSocket()
         http.dispatcher.executorService.shutdown()
         super.onDestroy()
