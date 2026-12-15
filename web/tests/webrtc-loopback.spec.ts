@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('Chromium can negotiate a local WebRTC video stream and release it', async ({ page }) => {
+test('Chromium negotiates a local WebRTC video stream and releases its resources', async ({ page }) => {
   await page.goto('about:blank')
 
   const result = await page.evaluate(async () => {
@@ -46,6 +46,9 @@ test('Chromium can negotiate a local WebRTC video stream and release it', async 
     if (!track) throw new Error('Canvas video track unavailable')
 
     let receivedTrack = false
+    let selectedCandidateType = ''
+    let senderConnected = false
+    let receiverConnected = false
     receiver.addEventListener('track', () => { receivedTrack = true }, { once: true })
 
     try {
@@ -63,33 +66,43 @@ test('Chromium can negotiate a local WebRTC video stream and release it', async 
       await sender.setRemoteDescription(receiver.localDescription)
 
       await Promise.all([waitForConnection(sender), waitForConnection(receiver)])
-      await expectTrack()
+      const trackDeadline = Date.now() + 5000
+      while (!receivedTrack && Date.now() < trackDeadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 50))
+      }
+      if (!receivedTrack) throw new Error('Remote video track was not received')
+
       const stats = await sender.getStats()
-      let selectedCandidateType = ''
       stats.forEach((item) => {
         if (item.type === 'candidate-pair' && item.state === 'succeeded' && (item.selected || item.nominated)) {
           const local = stats.get(item.localCandidateId)
           if (local?.type === 'local-candidate') selectedCandidateType = local.candidateType
         }
       })
-      return { senderState: sender.connectionState, receiverState: receiver.connectionState, receivedTrack, selectedCandidateType }
+      senderConnected = sender.connectionState === 'connected'
+      receiverConnected = receiver.connectionState === 'connected'
     } finally {
       sender.close()
       receiver.close()
       stream.getTracks().forEach((mediaTrack) => mediaTrack.stop())
     }
 
-    async function expectTrack() {
-      const deadline = Date.now() + 5000
-      while (!receivedTrack && Date.now() < deadline) {
-        await new Promise((resolve) => window.setTimeout(resolve, 50))
-      }
-      if (!receivedTrack) throw new Error('Remote video track was not received')
+    return {
+      senderConnected,
+      receiverConnected,
+      receivedTrack,
+      selectedCandidateType,
+      senderClosed: sender.connectionState === 'closed',
+      receiverClosed: receiver.connectionState === 'closed',
+      trackEnded: track.readyState === 'ended',
     }
   })
 
-  expect(result.senderState).toBe('connected')
-  expect(result.receiverState).toBe('connected')
+  expect(result.senderConnected).toBe(true)
+  expect(result.receiverConnected).toBe(true)
   expect(result.receivedTrack).toBe(true)
   expect(result.selectedCandidateType).toBe('host')
+  expect(result.senderClosed).toBe(true)
+  expect(result.receiverClosed).toBe(true)
+  expect(result.trackEnded).toBe(true)
 })
