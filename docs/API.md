@@ -44,7 +44,7 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 电视注册已改为管理员签发的一次性注册码；管理员 API 密钥必须安全保管，建议后续增加管理后台、审计和速率限制。遥控命令链当前属于开发联调能力，正式远程控制前还需加入电视端明确授权的控制会话、审计与撤销机制。屏幕采集必须由电视端用户主动授权，不能静默绕过 Android MediaProjection。
 
 
-## WebRTC 信令（基础接口已接入，媒体链路尚未完成）
+## WebRTC 信令与媒体传输（开发实现已接入，真实电视联调待验证）
 
 信令接口必须绑定当前用户、设备和 active 控制会话；会话结束或超过 30 分钟后拒绝信令。
 
@@ -58,4 +58,4 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 - 单条 JSON payload 最大 256 KiB；消息只允许 JSON 对象；信令消息超过 1 天会在后续写入时清理。
 - 服务端会校验 session 的 user_id、device_id、active 状态及 30 分钟授权窗口。
 
-以上只完成信令消息的鉴权、持久化和转发基础。当前尚未在 Android 或浏览器创建 RTCPeerConnection，也没有 SDP/ICE 实际协商、媒体轨道、视频解码显示或 TURN 中继；不能据此认为远程画面已经可用。
+当前代码已在网页端创建接收视频的 RTCPeerConnection，在 Android TV 前台服务中使用 WebRTC ScreenCapturerAndroid 生成视频轨道，并完成 offer/answer、ICE candidate 信令交换。默认配置 Google 公共 STUN，尝试 P2P 直连。若网络环境限制 UDP/直连，尚无 TURN 中继回退。GitHub Actions 只能验证编译，尚未用真实电视验证系统录屏授权、编码性能、画面显示、网络穿透和不同厂商兼容性，因此当前属于已实现待实机验证，不承诺所有网络都能连接。
