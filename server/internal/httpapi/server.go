@@ -49,7 +49,7 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection), simulatorTickets: make(map[string]simulatorTicket), turnCredentialTTL: 10 * time.Minute}
+	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection), simulatorTickets: make(map[string]simulatorTicket), turnCredentialTTL: 35 * time.Minute}
 	if len(options) > 0 {
 		for _, url := range options[0].TURNURLs { if value := strings.TrimSpace(url); value != "" { s.turnURLs = append(s.turnURLs, value) } }
 		s.turnSharedSecret = options[0].TURNSharedSecret
