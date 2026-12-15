@@ -33,7 +33,9 @@ func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var active bool
+	var credentialUserID uint64
 	if claims, ok := s.authenticate(r); ok {
+		credentialUserID = claims.UserID
 		err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
 			WHERE id = ? AND user_id = ? AND status = 'active'
 			AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, r.PathValue("sessionID"), claims.UserID).Scan(&active)
@@ -42,6 +44,7 @@ func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if deviceID, ok := s.authenticateDevice(r); ok {
+		credentialUserID = deviceID
 		err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
 			WHERE id = ? AND device_id = ? AND status = 'active'
 			AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, r.PathValue("sessionID"), deviceID).Scan(&active)
@@ -75,7 +78,7 @@ func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "turn_urls_invalid")
 			return
 		}
-		username, credential := turnRESTCredentials(s.turnSharedSecret, claims.UserID, time.Now(), s.turnCredentialTTL)
+		username, credential := turnRESTCredentials(s.turnSharedSecret, credentialUserID, time.Now(), s.turnCredentialTTL)
 		servers = append(servers, iceServer{
 			URLs: urls, Username: username, Credential: credential, CredentialType: "password",
 		})
