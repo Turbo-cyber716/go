@@ -25,6 +25,7 @@ cp .env.production.example .env
 - `ADMIN_API_KEY`：至少 32 字符的随机管理员密钥。
 - `ALLOWED_ORIGINS`：设置实际访问网站的完整 Origin，例如 `https://remote.example.com`，不要添加路径尾斜杠。
 - `HTTP_PORT`：默认 8080；若由反向代理转发，可保持默认。
+- `TURN_URLS` 与 `TURN_SHARED_SECRET`：可选，配置 coturn 的 TURN 地址和至少 32 字符的 REST shared secret；两者必须同时设置。`TURN_CREDENTIAL_TTL` 默认 10 分钟，允许 1 分钟至 1 小时。
 
 可在 PowerShell 生成 32 字节随机十六进制密钥：
 
@@ -80,7 +81,21 @@ curl -X POST https://remote.example.com/api/v1/admin/device-enrollment-codes \
 
 把响应中的 `enrollment_code` 临时输入电视 App 完成注册。电视成功注册后会获得独立设备 token；不要把管理员密钥或注册码写进 APK。
 
-## 6. 更新与备份
+## 6. 可选 TURN 中继
+
+当前默认仅使用 STUN。若需要提高运营商 NAT、企业网络或 UDP 受限环境下的连通率，可在独立公网主机部署 coturn，并启用 TURN REST API（`use-auth-secret` / `static-auth-secret`）。Go 服务端不保存或下发长期静态凭证，而是在已授权控制会话内按需生成短时 HMAC-SHA1 凭证；浏览器端凭证默认 10 分钟过期。
+
+示例环境变量（替换为真实域名和高强度随机密钥）：
+
+```dotenv
+TURN_URLS=turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:5349?transport=tcp
+TURN_SHARED_SECRET=replace-with-at-least-32-random-characters
+TURN_CREDENTIAL_TTL=10m
+```
+
+防火墙需开放 coturn 配置的监听端口及 relay UDP 端口范围。若 coturn 位于 NAT 后方，必须正确配置公网/内网映射和 external-ip。不要把 coturn 长期 shared secret 写入前端、APK 或提交到 Git。TURN 会增加带宽和流量费用；先 STUN 直连，必要时再由 ICE 自动选择 relay candidate。当前 Android TV 端仍需接入该动态 ICE 配置后才会使用 TURN，浏览器端已支持按会话获取配置。
+
+## 7. 更新与备份
 
 ```bash
 docker compose pull
