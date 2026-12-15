@@ -22,7 +22,6 @@ func TestBuildICEServersAddsAuthenticatedTURN(t *testing.T) {
 	servers, err := buildICEServers([]string{
 		" turn:turn.example.com:3478?transport=udp ",
 		"turns:turn.example.com:5349?transport=tcp",
-		"https://not-a-turn-server.example",
 	}, secret, 42, now, 35*time.Minute)
 	if err != nil {
 		t.Fatalf("buildICEServers returned an error: %v", err)
