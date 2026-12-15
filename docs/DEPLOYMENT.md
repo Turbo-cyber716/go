@@ -83,14 +83,14 @@ curl -X POST https://remote.example.com/api/v1/admin/device-enrollment-codes \
 
 ## 6. 可选 TURN 中继
 
-当前默认仅使用 STUN。若需要提高运营商 NAT、企业网络或 UDP 受限环境下的连通率，可在独立公网主机部署 coturn，并启用 TURN REST API（`use-auth-secret` / `static-auth-secret`）。Go 服务端不保存或下发长期静态凭证，而是在已授权控制会话内按需生成短时 HMAC-SHA1 凭证；浏览器端凭证默认 10 分钟过期。
+当前默认仅使用 STUN。若需要提高运营商 NAT、企业网络或 UDP 受限环境下的连通率，可在独立公网主机部署 coturn，并启用 TURN REST API（`use-auth-secret` / `static-auth-secret`）。Go 服务端不保存或下发长期静态凭证，而是在已授权控制会话内按需生成短时 HMAC-SHA1 凭证；TURN 临时凭证默认有效 35 分钟（可通过 `TURN_CREDENTIAL_TTL` 调整，范围 1 分钟至 1 小时）。
 
 示例环境变量（替换为真实域名和高强度随机密钥）：
 
 ```dotenv
 TURN_URLS=turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:5349?transport=tcp
 TURN_SHARED_SECRET=replace-with-at-least-32-random-characters
-TURN_CREDENTIAL_TTL=10m
+TURN_CREDENTIAL_TTL=35m
 ```
 
 防火墙需开放 coturn 配置的监听端口及 relay UDP 端口范围。若 coturn 位于 NAT 后方，必须正确配置公网/内网映射和 external-ip。不要把 coturn 长期 shared secret 写入前端、APK 或提交到 Git。TURN 会增加带宽和流量费用；先 STUN 直连，必要时再由 ICE 自动选择 relay candidate。浏览器与 Android TV 均已在活动控制会话内调用 ICE 配置接口；服务端按请求者身份生成临时 TURN 凭证。连接后可通过 WebRTC 统计信息识别当前使用 P2P 直连还是 TURN relay。是否实际走 TURN 仍取决于 coturn 可达性、网络 NAT 和 ICE 候选协商。
