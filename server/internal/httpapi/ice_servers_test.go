@@ -53,6 +53,7 @@ func TestValidTURNURL(t *testing.T) {
 		"turn:turn.example.com:3478?transport=udp&unsafe=1",
 		"turn://turn.example.com:3478",
 		"turn:user@turn.example.com:3478",
+		"turn:turn.example.com\\t:3478",
 		"turn:turn.example.com:3478?transport=",
 		"turns:turn.example.com:5349?transport=udp",
 	}
