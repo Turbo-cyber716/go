@@ -6,8 +6,8 @@ param(
 $ErrorActionPreference = "Stop"
 $ApiBase = $ApiBase.TrimEnd("/")
 
-$email = Read-Host "账号邮箱"
-$securePassword = Read-Host "账号密码" -AsSecureString
+$email = Read-Host "Account email"
+$securePassword = Read-Host "Account password" -AsSecureString
 $passwordPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 try {
     $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPtr)
@@ -28,17 +28,17 @@ try {
 $headers = @{ Authorization = "Bearer $($login.access_token)" }
 $deviceList = Invoke-RestMethod -Method Get -Uri "$ApiBase/api/v1/devices" -Headers $headers
 if ($DeviceId -eq 0) {
-    Write-Host "已绑定设备："
+    Write-Host "Bound devices:"
     $deviceList.items | Format-Table id, device_name, status
-    $DeviceId = [int](Read-Host "输入要测试的设备 ID")
+    $DeviceId = [int](Read-Host "Enter the device ID to test")
 }
 $device = $deviceList.items | Where-Object { $_.id -eq $DeviceId } | Select-Object -First 1
-if (-not $device) { throw "当前账号没有绑定设备 ID $DeviceId" }
-if ($device.status -ne "online") { throw "设备当前不在线。请先启动电视 App 或 Windows 模拟器。" }
+if (-not $device) { throw "This account has no device with ID $DeviceId" }
+if ($device.status -ne "online") { throw "Device is offline. Start the TV app or Windows simulator first." }
 
 $session = Invoke-RestMethod -Method Post -Uri "$ApiBase/api/v1/devices/$DeviceId/sessions" -Headers $headers -ContentType "application/json" -Body "{}"
-Write-Host "控制请求已发送，Session ID：$($session.session_id)"
-Write-Host "真实电视请在电视上选择“允许本次控制”；模拟器需使用 -auto-approve-sessions。"
+Write-Host "Control request sent. Session ID: $($session.session_id)"
+Write-Host "On a real TV, approve the request on screen. For the CLI simulator, use -auto-approve-sessions."
 
 try {
     $deadline = (Get-Date).AddMinutes(2)
@@ -47,23 +47,23 @@ try {
         Start-Sleep -Seconds 2
         $state = Invoke-RestMethod -Method Get -Uri "$ApiBase/api/v1/devices/$DeviceId/session" -Headers $headers
         $status = $state.session.status
-        Write-Host "会话状态：$status"
+        Write-Host "Session status: $status"
         if ($status -eq "active") { break }
-        if ($status -in @("rejected", "expired", "ended")) { throw "控制请求未获批准：$status" }
+        if ($status -in @("rejected", "expired", "ended")) { throw "Control request was not approved: $status" }
     }
-    if ($status -ne "active") { throw "等待电视授权超时。" }
+    if ($status -ne "active") { throw "Timed out waiting for TV approval." }
 
     $result = Invoke-RestMethod -Method Post -Uri "$ApiBase/api/v1/devices/$DeviceId/commands" -Headers $headers -ContentType "application/json" -Body (@{ command = "enter" } | ConvertTo-Json)
-    Write-Host "遥控命令响应："
+    Write-Host "Remote command response:"
     $result | Format-List
     if ($result.status -eq "simulated") {
-        Write-Host "模拟器已接收命令。此结果不代表真实电视执行。" -ForegroundColor Green
+        Write-Host "The simulator received the command. This does not mean a real TV executed it." -ForegroundColor Green
     }
 } finally {
     try {
         Invoke-RestMethod -Method Post -Uri "$ApiBase/api/v1/sessions/$($session.session_id)/end" -Headers $headers -ContentType "application/json" -Body "{}" | Out-Null
-        Write-Host "控制会话已结束。"
+        Write-Host "Control session ended."
     } catch {
-        Write-Warning "结束会话请求未成功；会话仍会在电视断线或最长 30 分钟后失效。"
+        Write-Warning "Could not end the session. It will expire when the TV disconnects or after 30 minutes."
     }
 }
