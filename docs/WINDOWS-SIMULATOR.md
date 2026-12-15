@@ -71,5 +71,5 @@ go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token "<DEVICE_TOK
 - 自动化构建和浏览器虚拟电视测试不等于真实 Android TV 兼容性验证。
 - 浏览器虚拟电视模拟的是 WebSocket、授权流程、WebRTC 信令和浏览器屏幕共享；不模拟 AccessibilityService、Android MediaProjection、电视遥控器按键映射或 DRM。
 - 当前 Android TV 真正可执行的操作仍受系统辅助功能与厂商限制。
-- STUN 直连失败时尚未配置 TURN 中继。
+- TURN 凭证服务端和浏览器端已接入；实际 TURN relay 需要部署 coturn 并配置环境变量。Android 端尚未接入动态 TURN 配置。
 - 生产环境必须使用 HTTPS/WSS；不要把设备 Token 或管理员密钥提交到 Git。
