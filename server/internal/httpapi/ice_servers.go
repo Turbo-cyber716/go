@@ -32,9 +32,10 @@ func buildICEServers(turnURLs []string, secret string, userID uint64, now time.T
 	urls := make([]string, 0, len(turnURLs))
 	for _, raw := range turnURLs {
 		value := strings.TrimSpace(raw)
-		if validTURNURL(value) {
-			urls = append(urls, value)
+		if !validTURNURL(value) {
+			return nil, errors.New("turn_urls_invalid")
 		}
+		urls = append(urls, value)
 	}
 	if len(urls) == 0 {
 		return nil, errors.New("turn_urls_invalid")
@@ -54,20 +55,24 @@ func validTURNURL(raw string) bool {
 		address = address[:index]
 	}
 	host, portText, err := net.SplitHostPort(address)
-	if err != nil || strings.TrimSpace(host) == "" {
+	if err != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \\t\\r\\n/@?#") {
 		return false
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
 		return false
 	}
-	for key := range parsed.Query() {
-		if key != "transport" {
+	query := parsed.Query()
+	for key, values := range query {
+		if key != "transport" || len(values) != 1 || values[0] == "" {
 			return false
 		}
 	}
-	transport := parsed.Query().Get("transport")
-	return transport == "" || transport == "udp" || transport == "tcp"
+	transport := query.Get("transport")
+	if transport != "" && transport != "udp" && transport != "tcp" {
+		return false
+	}
+	return parsed.Scheme != "turns" || transport == "" || transport == "tcp"
 }
 
 func turnRESTCredentials(secret string, userID uint64, now time.Time, ttl time.Duration) (string, string) {
