@@ -11,6 +11,7 @@ import (
 func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil { writeError(w, http.StatusServiceUnavailable, "database_unavailable"); return }
 	deviceID, ok := s.authenticateDevice(r)
+	if !ok { deviceID, ok = s.consumeSimulatorTicket(r) }
 	if !ok { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil { s.logger.Printf("websocket upgrade: %v", err); return }
