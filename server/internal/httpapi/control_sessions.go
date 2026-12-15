@@ -70,7 +70,6 @@ func (s *Server) getControlSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil || deviceID == 0 { writeError(w, http.StatusBadRequest, "invalid_device_id"); return }
 	_, _ = s.db.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'expired', ended_at = UTC_TIMESTAMP(), end_reason = 'approval_timeout' WHERE device_id = ? AND user_id = ? AND status = 'requested' AND requested_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", deviceID, claims.UserID)
 	_, _ = s.db.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'expired', ended_at = UTC_TIMESTAMP(), end_reason = 'maximum_duration' WHERE device_id = ? AND user_id = ? AND status = 'active' AND approved_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)", deviceID, claims.UserID)
-	_, _ = s.db.ExecContext(r.Context(), "UPDATE control_sessions SET status = 'expired', ended_at = UTC_TIMESTAMP(), end_reason = 'maximum_duration' WHERE device_id = ? AND user_id = ? AND status = 'active' AND approved_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)", deviceID, claims.UserID)
 	var sessionID, status string
 	err = s.db.QueryRowContext(r.Context(), "SELECT id, status FROM control_sessions WHERE device_id = ? AND user_id = ? ORDER BY requested_at DESC LIMIT 1", deviceID, claims.UserID).Scan(&sessionID, &status)
 	if err != nil {
