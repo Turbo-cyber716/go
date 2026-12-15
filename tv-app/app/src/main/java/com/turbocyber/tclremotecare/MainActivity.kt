@@ -204,8 +204,8 @@ class MainActivity : Activity() {
             statusText.text = "请先连接服务端，并在电视上批准网页端的控制请求。"
             return
         }
-        if (screenCaptureActive) {
-            statusText.text = "屏幕共享已经开启。"
+        if (screenCaptureActive || pendingCaptureSessionId != null) {
+            statusText.text = if (screenCaptureActive) "屏幕共享已经开启。" else "系统授权窗口已打开，请先完成当前操作。"
             return
         }
         pendingCaptureSessionId = sessionId
