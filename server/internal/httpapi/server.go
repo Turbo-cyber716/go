@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"sync"
 	"log"
 	"net/http"
 	"strings"
@@ -20,6 +21,8 @@ type deviceConnection struct {
 	closeOnce sync.Once
 }
 
+type simulatorTicket struct { deviceID uint64; expiresAt time.Time }
+
 type Server struct {
 	db *sql.DB
 	adminAPIKey string
@@ -29,6 +32,8 @@ type Server struct {
 	upgrader websocket.Upgrader
 	connectionsMu sync.RWMutex
 	connections map[uint64]*deviceConnection
+	simulatorTicketsMu sync.Mutex
+	simulatorTickets map[string]simulatorTicket
 }
 
 func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *log.Logger) http.Handler {
@@ -36,7 +41,7 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	for _, origin := range origins {
 		if value := strings.TrimSpace(origin); value != "" { allowed[value] = struct{}{} }
 	}
-	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection)}
+	s := &Server{db: db, adminAPIKey: adminAPIKey, jwtSecret: []byte(jwtSecret), allowedOrigins: allowed, logger: logger, connections: make(map[uint64]*deviceConnection), simulatorTickets: make(map[string]simulatorTicket)}
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize: 1024, WriteBufferSize: 1024,
 		CheckOrigin: func(r *http.Request) bool {
@@ -54,6 +59,7 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	mux.HandleFunc("POST /api/v1/admin/device-enrollment-codes", s.createDeviceEnrollmentCode)
 	mux.HandleFunc("POST /api/v1/tv/register", s.registerTV)
 	mux.HandleFunc("POST /api/v1/tv/pairing-code", s.createPairingCode)
+	mux.HandleFunc("POST /api/v1/tv/simulator-ticket", s.createSimulatorTicket)
 	mux.HandleFunc("POST /api/v1/devices/pair", s.pairDevice)
 	mux.HandleFunc("GET /api/v1/devices", s.listDevices)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", s.unpairDevice)
