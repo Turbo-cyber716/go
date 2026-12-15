@@ -34,9 +34,11 @@
 ## Phase 4：实时画面
 - [x] Android MediaProjection 系统授权（电视端显式系统确认）
 - [x] 前台服务与屏幕采集生命周期（通知指示、停止与资源释放）
-- [ ] 屏幕帧编码与安全传输到网页（尚未实现）
+- [x] 屏幕帧编码与 WebRTC 视频轨道传输实现
+- [ ] 真实电视画面、编码性能与网络穿透验证
 - [x] WebRTC 信令 API 基础（会话鉴权、消息持久化与设备转发）
-- [ ] Android/浏览器 RTCPeerConnection、SDP/ICE 协商与 STUN 连通性验证
+- [x] Android/浏览器 RTCPeerConnection、SDP/ICE 协商与 STUN 信令实现
+- [ ] 真实设备 STUN/P2P 连通性验证
 - [ ] 直连失败后评估 TURN
 - [ ] DRM 黑屏和不同电视型号兼容性验证
 
