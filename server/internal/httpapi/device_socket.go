@@ -39,7 +39,7 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 	}()
 	_, _ = s.db.ExecContext(r.Context(), "UPDATE tv_devices SET status = 'online', last_seen_at = UTC_TIMESTAMP() WHERE id = ?", deviceID)
 
-	conn.SetReadLimit(8 * 1024)
+	conn.SetReadLimit(maxWebRTCSignalBytes + 8*1024)
 	_ = conn.SetReadDeadline(time.Now().Add(70 * time.Second))
 	conn.SetPongHandler(func(string) error {
 		_, _ = s.db.Exec("UPDATE tv_devices SET last_seen_at = UTC_TIMESTAMP() WHERE id = ?", deviceID)
@@ -50,13 +50,19 @@ func (s *Server) deviceSocket(w http.ResponseWriter, r *http.Request) {
 		for {
 			_, payload, err := conn.ReadMessage()
 			if err != nil { readErr <- err; return }
-			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"`; SessionID string `json:"session_id"`; Approved bool `json:"approved"` }
+			var event struct { Type string `json:"type"`; CommandID string `json:"command_id"`; Status string `json:"status"`; SessionID string `json:"session_id"`; Approved bool `json:"approved"`; SignalType string `json:"signal_type"`; Payload json.RawMessage `json:"payload"` }
 			if json.Unmarshal(payload, &event) == nil && event.Type == "session.response" {
 				if !s.handleDeviceSessionResponse(deviceID, event.SessionID, event.Approved) {
 					client.writeMu.Lock()
 					_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 					_ = conn.WriteJSON(map[string]any{"type":"session.ended","session_id":event.SessionID})
 					client.writeMu.Unlock()
+				}
+				continue
+			}
+			if json.Unmarshal(payload, &event) == nil && event.Type == "webrtc.signal" {
+				if !s.storeDeviceWebRTCSignal(deviceID, event.SessionID, event.SignalType, event.Payload) {
+					s.logger.Printf("rejected WebRTC signal from device %d for session %s", deviceID, event.SessionID)
 				}
 				continue
 			}
