@@ -28,3 +28,35 @@ func TestTURNRESTCredentials(t *testing.T) {
 		t.Fatal("credential unexpectedly verified for a modified username")
 	}
 }
+
+func TestValidTURNURL(t *testing.T) {
+	valid := []string{
+		"turn:turn.example.com:3478?transport=udp",
+		"turn:turn.example.com:3478?transport=tcp",
+		"turns:turn.example.com:5349?transport=tcp",
+		"turn:[2001:db8::10]:3478",
+	}
+	for _, value := range valid {
+		if !validTURNURL(value) {
+			t.Errorf("expected TURN URL to be valid: %q", value)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"stun:stun.example.com:3478",
+		"turn:turn.example.com",
+		"turn:turn.example.com:0",
+		"turn:turn.example.com:70000",
+		"turn:turn.example.com:abc",
+		"turn:turn.example.com:3478?transport=ws",
+		"turn:turn.example.com:3478?transport=udp&unsafe=1",
+		"turn://turn.example.com:3478",
+		"turn:user@turn.example.com:3478",
+	}
+	for _, value := range invalid {
+		if validTURNURL(value) {
+			t.Errorf("expected TURN URL to be rejected: %q", value)
+		}
+	}
+}
