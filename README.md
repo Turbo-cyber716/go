@@ -10,7 +10,7 @@
 - 数据库：MySQL
 - 实时画面：Android MediaProjection + WebRTC P2P（默认 STUN）
 
-Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker Compose 和部署说明。TURN 中继尚未配置，严格 NAT 或 UDP 受限网络可能无法建立直连。
+Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker Compose 和部署说明。默认使用 STUN；可选 coturn TURN 中继通过短时 HMAC 凭证接入，不需要时无需额外部署。
 
 ## 当前功能
 
@@ -27,7 +27,7 @@ Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker
 ## 重要限制
 
 - WebRTC 功能已接入代码并通过自动化构建，但尚未完成真实 Android TV 端到端验证。
-- 默认仅使用 STUN 直连；TURN 中继尚未配置，部分网络环境可能连接失败。
+- TURN 凭证接口、Android TV 与浏览器动态 ICE 配置均已接入；实际 TURN 中继仍需部署 coturn 并开放对应端口。未配置 TURN 时仍使用 STUN。
 - Windows 浏览器虚拟电视验证的是浏览器屏幕共享和 WebRTC 链路，不等于 Android MediaProjection 已在各品牌电视上兼容。
 - 当前 Android 端实际执行：返回、主页、媒体音量加减与静音；方向键和确认键仍未获得通用系统级注入实现。
 - Android 后台运行、输入控制、屏幕采集和编码性能受系统及厂商限制，必须逐机验证；不绕过 DRM 或系统授权。
