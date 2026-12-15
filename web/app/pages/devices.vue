@@ -279,7 +279,7 @@ onUnmounted(() => {
         <section class="live-view">
           <div class="live-actions"><strong>实时画面</strong><button v-if="!viewing" :disabled="sessionStatus !== 'active' || selectedDevice.status !== 'online'" @click="startLiveView">连接电视画面</button><button v-else class="secondary" @click="stopLiveView()">停止画面</button></div>
           <video ref="remoteVideo" autoplay playsinline controls />
-          <p class="remote-hint">先在电视端手动开启并授权屏幕共享，再点击连接。当前使用 STUN 直连；TURN 中继尚未配置。</p>
+          <p class="remote-hint">先在电视端手动开启并授权屏幕共享，再点击连接。系统会优先尝试 P2P 直连；服务端配置 coturn 后，也可协商使用 TURN 中继。</p>
         </section>
         <div class="dpad">
           <button class="key up" :disabled="selectedDevice.status !== 'online' || sessionStatus !== 'active' || sending" aria-label="上" @click="sendCommand('up')">↑</button>
