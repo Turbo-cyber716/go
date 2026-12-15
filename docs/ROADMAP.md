@@ -44,7 +44,8 @@
 - [x] WebRTC 信令 API 基础（会话鉴权、消息持久化与设备转发）
 - [x] Android/浏览器 RTCPeerConnection、SDP/ICE 协商与 STUN 信令实现
 - [ ] 真实设备 STUN/P2P 连通性验证
-- [ ] 直连失败后评估 TURN
+- [x] 接入可选 coturn TURN REST 临时凭证与双端 ICE 配置
+- [ ] 真实网络下验证 P2P 失败后的 TURN relay 回退
 - [ ] DRM 黑屏和不同电视型号兼容性验证
 
 ## Phase 5：发布与运维
