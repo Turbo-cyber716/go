@@ -3,6 +3,7 @@ package com.turbocyber.tclremotecare
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import android.content.Intent
@@ -42,6 +43,8 @@ class MainActivity : Activity() {
     private var reconnectAttempt = 0
     private var connectionGeneration = 0
     private var activeControlSessionId: String? = null
+    private var pendingCaptureSessionId: String? = null
+    private var screenCaptureActive = false
     private val reconnectTask = Runnable { openSocket(connectionGeneration) }
     private val prefs by lazy {
         val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -94,6 +97,8 @@ class MainActivity : Activity() {
         root.addView(actionButton("注册设备") { registerDevice() })
         root.addView(actionButton("生成 6 位配对码") { createPairingCode() })
         root.addView(actionButton("连接服务端") { connectSocket() })
+        root.addView(actionButton("开始屏幕共享（需电视系统授权）") { requestScreenCapture() })
+        root.addView(actionButton("停止屏幕共享") { stopScreenCapture() })
         root.addView(actionButton("开启遥控辅助权限") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         pairingText = TextView(this).apply {
             textSize = 30f
@@ -193,6 +198,63 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun requestScreenCapture() {
+        val sessionId = activeControlSessionId
+        if (sessionId.isNullOrBlank()) {
+            statusText.text = "请先连接服务端，并在电视上批准网页端的控制请求。"
+            return
+        }
+        if (screenCaptureActive) {
+            statusText.text = "屏幕共享已经开启。"
+            return
+        }
+        pendingCaptureSessionId = sessionId
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        statusText.text = "请在 Android 系统弹窗中确认屏幕录制授权。未确认不会开始采集。"
+        startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_CAPTURE_REQUEST)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad TV compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SCREEN_CAPTURE_REQUEST) return
+        val sessionId = pendingCaptureSessionId
+        pendingCaptureSessionId = null
+        if (resultCode != Activity.RESULT_OK || data == null || sessionId.isNullOrBlank()) {
+            statusText.text = "屏幕共享未获授权，未启动采集。"
+            return
+        }
+        if (sessionId != activeControlSessionId) {
+            statusText.text = "控制会话已变化，取消本次屏幕共享。"
+            return
+        }
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java)
+            .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            .putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+            .putExtra(ScreenCaptureService.EXTRA_SESSION_ID, sessionId)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            screenCaptureActive = true
+            statusText.text = "屏幕采集已启动。当前版本尚未将画面传输到网页；可随时停止共享。"
+            appendLog("MediaProjection 已获系统授权并启动前台采集服务。")
+        } catch (error: Exception) {
+            screenCaptureActive = false
+            statusText.text = "无法启动屏幕采集：${error.message}"
+        }
+    }
+
+    private fun stopScreenCapture() {
+        stopService(Intent(this, ScreenCaptureService::class.java))
+        screenCaptureActive = false
+        pendingCaptureSessionId = null
+        appendLog("已请求停止屏幕共享。")
+        statusText.text = "屏幕共享已停止。"
+    }
+
     private fun connectSocket() {
         val token = prefs.getString("device_token", null)
         if (token.isNullOrBlank()) {
@@ -260,7 +322,10 @@ class MainActivity : Activity() {
                         }
                         "session.ended" -> {
                             activeControlSessionId = null
-                            runOnUiThread { statusText.text = "远程控制会话已结束。" }
+                            runOnUiThread {
+                                stopScreenCapture()
+                                statusText.text = "远程控制会话已结束，屏幕共享已停止。"
+                            }
                         }
                         "remote.command" -> {
                             val commandId = message.optString("command_id")
@@ -310,11 +375,14 @@ class MainActivity : Activity() {
         socket = null
     }
 
+    companion object { private const val SCREEN_CAPTURE_REQUEST = 7301 }
+
     private fun appendLog(line: String) {
         logText.text = "$line\n" + logText.text
     }
 
     override fun onDestroy() {
+        stopScreenCapture()
         stopSocket()
         http.dispatcher.executorService.shutdown()
         super.onDestroy()
