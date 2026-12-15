@@ -10,6 +10,8 @@
 **/node_modules/
 web/.nuxt/
 web/.output/
+web/playwright-report/
+web/test-results/
 
 # Android / Gradle
 **/.gradle/
