@@ -32,17 +32,25 @@ func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable")
 		return
 	}
-	claims, ok := s.authenticate(r)
-	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
-	sessionID := r.PathValue("sessionID")
 	var active bool
-	if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
-		WHERE id = ? AND user_id = ? AND status = 'active'
-		AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, sessionID, claims.UserID).Scan(&active); err != nil {
-		writeError(w, http.StatusInternalServerError, "session_lookup_failed")
+	if claims, ok := s.authenticate(r); ok {
+		err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
+			WHERE id = ? AND user_id = ? AND status = 'active'
+			AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, r.PathValue("sessionID"), claims.UserID).Scan(&active)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "session_lookup_failed")
+			return
+		}
+	} else if deviceID, ok := s.authenticateDevice(r); ok {
+		err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
+			WHERE id = ? AND device_id = ? AND status = 'active'
+			AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, r.PathValue("sessionID"), deviceID).Scan(&active)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "session_lookup_failed")
+			return
+		}
+	} else {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	if !active {
