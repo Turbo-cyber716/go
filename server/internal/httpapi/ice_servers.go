@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +32,7 @@ func buildICEServers(turnURLs []string, secret string, userID uint64, now time.T
 	urls := make([]string, 0, len(turnURLs))
 	for _, raw := range turnURLs {
 		value := strings.TrimSpace(raw)
-		if strings.HasPrefix(value, "turn:") || strings.HasPrefix(value, "turns:") {
+		if validTURNURL(value) {
 			urls = append(urls, value)
 		}
 	}
@@ -40,6 +42,32 @@ func buildICEServers(turnURLs []string, secret string, userID uint64, now time.T
 	username, credential := turnRESTCredentials(secret, userID, now, ttl)
 	servers = append(servers, iceServer{URLs: urls, Username: username, Credential: credential, CredentialType: "password"})
 	return servers, nil
+}
+
+func validTURNURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (parsed.Scheme != "turn" && parsed.Scheme != "turns") || parsed.Opaque == "" || parsed.User != nil || parsed.Fragment != "" {
+		return false
+	}
+	address := parsed.Opaque
+	if index := strings.IndexByte(address, '?'); index >= 0 {
+		address = address[:index]
+	}
+	host, portText, err := net.SplitHostPort(address)
+	if err != nil || strings.TrimSpace(host) == "" {
+		return false
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return false
+	}
+	for key := range parsed.Query() {
+		if key != "transport" {
+			return false
+		}
+	}
+	transport := parsed.Query().Get("transport")
+	return transport == "" || transport == "udp" || transport == "tcp"
 }
 
 func turnRESTCredentials(secret string, userID uint64, now time.Time, ttl time.Duration) (string, string) {
