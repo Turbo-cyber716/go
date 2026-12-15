@@ -1,16 +1,37 @@
 # Windows 模拟电视
 
-该程序用于没有实体电视时验证设备注册后的 WebSocket、控制授权和遥控命令回执。它不会模拟 Android 系统权限、真实按键输入或屏幕采集。
+当前提供两种模拟方式：
 
-## 前置条件
+1. **浏览器虚拟电视（推荐）**：在 Windows Chrome/Edge 中模拟电视端授权和屏幕共享，可与网页遥控端进行真实 WebRTC SDP/ICE 协商和视频传输测试，不需要实体电视。
+2. **Go 命令行模拟器**：用于快速验证设备 WebSocket、控制授权和遥控命令回执；不提供视频画面。
 
-- Go 1.23+
-- Go 服务与 MySQL 已启动
-- 已执行数据库迁移
-- 已注册一台电视并取得设备独立 token
-- 电视已在网页账号下完成配对
+## 浏览器虚拟电视（推荐）
 
-## 运行
+### 前置条件
+
+- Go 服务和 MySQL 已启动，并已执行全部数据库迁移。
+- 已注册一台测试电视，取得设备独立 Token。
+- 该测试设备已在网页账号下完成配对。
+- Windows 使用最新版 Chrome 或 Edge；屏幕共享需要安全上下文（HTTPS 或 localhost）。
+
+### 操作步骤
+
+1. 登录 TCL Remote Care，打开设备管理页面。
+2. 在另一标签页打开 `/simulator`。
+3. 粘贴测试电视的设备 Token，点击“连接模拟电视”。
+4. 返回设备管理页，向该设备请求控制授权。
+5. 在虚拟电视页明确点击“允许本次远程控制”。
+6. 在虚拟电视页点击“开始共享 Windows 屏幕”，在浏览器系统弹窗中选择要共享的屏幕、窗口或标签页。
+7. 返回设备管理页，点击“连接电视画面”。浏览器应在实时画面区域显示虚拟电视共享的内容。
+8. 停止共享或结束会话，确认两端画面和连接均停止。
+
+### 安全机制
+
+浏览器不能像原生 Android App 一样为 WebSocket 设置 Authorization 请求头。因此虚拟电视先使用设备 Token 调用 `POST /api/v1/tv/simulator-ticket`，换取 60 秒有效、只能使用一次的短时凭证，再通过该凭证连接设备 WebSocket。服务端只保存凭证摘要，且凭证只允许用于一次 WebSocket 握手。原始设备 Token 不会放进 WebSocket URL，也不会写入浏览器本地存储。
+
+虚拟电视的屏幕共享必须由 Windows 用户通过浏览器权限弹窗主动授权。它只是测试替身，不代表 Android MediaProjection 或电视厂商兼容性已经通过验证。
+
+## Go 命令行模拟器
 
 在仓库根目录执行：
 
@@ -19,24 +40,22 @@ cd server
 go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token "<DEVICE_TOKEN>" -name "Windows 模拟电视" -auto-approve-sessions
 ```
 
-`-auto-approve-sessions` 仅供模拟器测试，收到控制会话请求时自动返回批准。真实 Android TV 不会自动批准，必须由电视用户在电视屏幕上确认。
+`-auto-approve-sessions` 仅供命令行模拟器测试。运行后网页设备列表应显示设备在线；网页发起控制请求后，模拟器会自动批准，并对遥控指令返回 `simulated`。该回执只代表模拟器收到消息，不代表真实电视执行。
 
-运行后打开网页设备列表，应看到设备变为在线。网页发起控制请求后，模拟器会批准会话；网页随后可以发送遥控指令，模拟器在终端记录指令并返回 `simulated` ACK。按 Ctrl+C 结束程序，设备变为离线，控制会话自动结束。
+## PowerShell 控制会话冒烟测试
 
-## 端到端冒烟测试
-
-仓库根目录另开 PowerShell 窗口：
+仓库根目录另开一个 PowerShell 窗口：
 
 ```powershell
 .\scripts\test-control-session.ps1 -ApiBase http://localhost:8080
 ```
 
-脚本会提示登录、选择设备，等待批准，发送一次 `enter` 命令并结束会话。命令返回 `simulated` 只代表模拟器收到了消息，不代表真实电视执行。
+脚本会提示登录并选择设备，等待模拟器批准会话，发送一次 `enter` 指令，然后结束会话。
 
 ## 当前边界
 
-- 已验证的自动化构建不等于真实电视兼容性验证。
-- 模拟器不模拟 AccessibilityService、MediaProjection、遥控器按键映射或 DRM。
+- 自动化构建和浏览器虚拟电视测试不等于真实 Android TV 兼容性验证。
+- 浏览器虚拟电视模拟的是 WebSocket、授权流程、WebRTC 信令和浏览器屏幕共享；不模拟 AccessibilityService、Android MediaProjection、电视遥控器按键映射或 DRM。
 - 当前 Android TV 真正可执行的操作仍受系统辅助功能与厂商限制。
-- 屏幕采集和 WebRTC 视频传输尚未实现。
-- 生产环境必须使用 HTTPS/WSS；不要把设备 token 或管理员密钥提交到 Git。
+- STUN 直连失败时尚未配置 TURN 中继。
+- 生产环境必须使用 HTTPS/WSS；不要把设备 Token 或管理员密钥提交到 Git。
