@@ -148,9 +148,11 @@ const startSharing = async () => {
       localVideo.value.srcObject = stream
       void localVideo.value.play().catch(() => undefined)
     }
-    const connection = new RTCPeerConnection({
-      iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
-    })
+    const iceConfig = await $fetch<{ ice_servers: RTCIceServer[] }>(
+      '/api/v1/sessions/' + encodeURIComponent(sessionId.value) + '/ice-servers',
+      { baseURL: config.public.apiBase, headers: { Authorization: 'Bearer ' + deviceToken.value.trim() } },
+    )
+    const connection = new RTCPeerConnection({ iceServers: iceConfig.ice_servers })
     peer = connection
     stream.getTracks().forEach(track => connection.addTrack(track, stream))
     connection.onicecandidate = (event) => {
@@ -161,6 +163,15 @@ const startSharing = async () => {
     }
     connection.onconnectionstatechange = () => {
       statusMessage.value = 'WebRTC 连接状态：' + connection.connectionState
+    }
+    connection.oniceconnectionstatechange = () => {
+      if (connection.iceConnectionState === 'connected' || connection.iceConnectionState === 'completed') {
+        statusMessage.value = 'ICE 网络通道已建立。'
+      } else if (connection.iceConnectionState === 'disconnected') {
+        statusMessage.value = 'ICE 网络暂时中断，正在等待网络恢复。'
+      } else if (connection.iceConnectionState === 'failed') {
+        errorMessage.value = 'ICE 连接失败。请检查 TURN 服务、域名解析和防火墙端口。'
+      }
     }
     stream.getVideoTracks()[0]?.addEventListener('ended', () => stopSharing())
     sharing.value = true
