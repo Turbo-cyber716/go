@@ -55,7 +55,7 @@ func validTURNURL(raw string) bool {
 		address = address[:index]
 	}
 	host, portText, err := net.SplitHostPort(address)
-	if err != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \\t\\r\\n/@?#") {
+	if err != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \t\r\n/@?#") {
 		return false
 	}
 	port, err := strconv.Atoi(portText)
