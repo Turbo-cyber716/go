@@ -27,6 +27,12 @@ func main() {
 	if len(cfg.JWTSecret) < 32 {
 		logger.Fatal("JWT_SECRET must contain at least 32 characters")
 	}
+	if (cfg.TURNURLs == "") != (cfg.TURNSharedSecret == "") {
+		logger.Fatal("TURN_URLS and TURN_SHARED_SECRET must be configured together")
+	}
+	if cfg.TURNSharedSecret != "" && len(cfg.TURNSharedSecret) < 32 {
+		logger.Fatal("TURN_SHARED_SECRET must contain at least 32 characters")
+	}
 	if len(cfg.AdminAPIKey) < 32 {
 		logger.Fatal("ADMIN_API_KEY must contain at least 32 characters")
 	}
@@ -42,7 +48,7 @@ func main() {
 		db.SetConnMaxLifetime(5 * time.Minute)
 	}
 
-	handler := httpapi.New(db, cfg.AdminAPIKey, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger)
+	handler := httpapi.New(db, cfg.AdminAPIKey, cfg.JWTSecret, strings.Split(cfg.AllowedOrigins, ","), logger, httpapi.Options{TURNURLs: strings.Split(cfg.TURNURLs, ","), TURNSharedSecret: cfg.TURNSharedSecret, TURNCredentialTTL: cfg.TURNCredentialTTL})
 	if cfg.WebStaticDir != "" {
 		handler = httpapi.WithStatic(handler, cfg.WebStaticDir)
 		logger.Printf("serving web assets from %s", cfg.WebStaticDir)
