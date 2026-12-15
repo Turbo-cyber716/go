@@ -53,10 +53,32 @@ func TestValidTURNURL(t *testing.T) {
 		"turn:turn.example.com:3478?transport=udp&unsafe=1",
 		"turn://turn.example.com:3478",
 		"turn:user@turn.example.com:3478",
+		"turn:turn.example.com:3478?transport=",
+		"turns:turn.example.com:5349?transport=udp",
 	}
 	for _, value := range invalid {
 		if validTURNURL(value) {
 			t.Errorf("expected TURN URL to be rejected: %q", value)
 		}
+	}
+}
+
+func TestBuildICEServers(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	servers, err := buildICEServers(nil, "", 7, now, 35*time.Minute)
+	if err != nil || len(servers) != 1 || servers[0].URLs[0] != "stun:stun.l.google.com:19302" {
+		t.Fatalf("expected STUN-only config, got %#v, err=%v", servers, err)
+	}
+
+	servers, err = buildICEServers([]string{"turn:relay.example.com:3478?transport=udp"}, "a-secret-that-is-at-least-32-characters-long", 7, now, 35*time.Minute)
+	if err != nil || len(servers) != 2 || servers[1].Username == "" || servers[1].Credential == "" {
+		t.Fatalf("expected STUN and authenticated TURN config, got %#v, err=%v", servers, err)
+	}
+
+	if _, err = buildICEServers([]string{"turn:relay.example.com:3478", "not-a-turn-uri"}, "a-secret-that-is-at-least-32-characters-long", 7, now, 35*time.Minute); err == nil {
+		t.Fatal("expected malformed TURN configuration to fail instead of being silently ignored")
+	}
+	if _, err = buildICEServers([]string{"turn:relay.example.com:3478"}, "short", 7, now, 35*time.Minute); err == nil {
+		t.Fatal("expected weak TURN shared secret to be rejected")
 	}
 }
