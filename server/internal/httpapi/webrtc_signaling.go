@@ -28,7 +28,7 @@ func validSignalPayload(raw json.RawMessage) bool {
 		return false
 	}
 	trimmed := strings.TrimSpace(string(raw))
-	return strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")
+	return strings.HasPrefix(trimmed, "{")
 }
 
 func (s *Server) postWebRTCSignal(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +75,7 @@ func (s *Server) postWebRTCSignal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "device_offline")
 		return
 	}
+	_, _ = s.db.ExecContext(r.Context(), "DELETE FROM webrtc_signals WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)")
 	if _, err := s.db.ExecContext(r.Context(), `INSERT INTO webrtc_signals (session_id, sender, signal_type, payload)
 		VALUES (?, 'web', ?, ?)`, sessionID, input.Type, []byte(input.Payload)); err != nil {
 		writeError(w, http.StatusInternalServerError, "signal_store_failed")
@@ -154,6 +155,7 @@ func (s *Server) storeDeviceWebRTCSignal(deviceID uint64, sessionID, signalType 
 	if signalType != "answer" && signalType != "ice-candidate" && signalType != "end" {
 		return false
 	}
+	_, _ = s.db.Exec("DELETE FROM webrtc_signals WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)")
 	result, err := s.db.Exec(`INSERT INTO webrtc_signals (session_id, sender, signal_type, payload)
 		SELECT id, 'tv', ?, ? FROM control_sessions
 		WHERE id = ? AND device_id = ? AND status = 'active'
