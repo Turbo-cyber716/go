@@ -184,9 +184,22 @@ const startLiveView = async () => {
         message.value = '视频连接状态：' + peer.connectionState
       }
     }
+    const updateConnectionPath = async () => {
+      const stats = await peer.getStats()
+      let pair: any
+      stats.forEach((item: any) => {
+        if (item.type === 'transport' && item.selectedCandidatePairId) pair = stats.get(item.selectedCandidatePairId)
+        else if (item.type === 'candidate-pair' && item.state === 'succeeded' && item.nominated) pair = item
+      })
+      if (!pair) return
+      const localCandidate = stats.get(pair.localCandidateId) as any
+      message.value = localCandidate?.candidateType === 'relay'
+        ? 'WebRTC 已建立：当前通过 TURN 中继传输电视画面。'
+        : 'WebRTC 已建立：当前使用 P2P 直连传输电视画面。'
+    }
     peer.oniceconnectionstatechange = () => {
       if (peer.iceConnectionState === 'connected' || peer.iceConnectionState === 'completed') {
-        message.value = 'ICE 网络通道已建立，等待视频画面。'
+        void updateConnectionPath()
       } else if (peer.iceConnectionState === 'disconnected') {
         message.value = 'ICE 网络暂时中断，正在等待网络恢复。'
       } else if (peer.iceConnectionState === 'failed') {
