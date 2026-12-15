@@ -75,3 +75,29 @@ jobs:
         run: docker compose config --quiet
       - name: Build production image
         run: docker build --tag tcl-remote-care:ci .
+
+  windows-scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 使用 Windows PowerShell 5.1 检查脚本语法
+        shell: powershell
+        run: |
+          $scripts = @(
+            "scripts/create-windows-virtual-tv.ps1",
+            "scripts/test-control-session.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              exit 1
+            }
+            Write-Host "PowerShell 语法检查通过：$script"
+          }
