@@ -63,15 +63,15 @@ Android 普通应用不能无授权地向其他应用注入任意系统按键。
 网页发起控制请求后，电视端会显示明确的允许/拒绝对话框。只有用户选择允许，服务端才将会话置为 active。所有遥控命令都要求当前用户与设备存在 active 会话。用户结束会话、电视断线、授权请求超过 2 分钟未响应或单次控制超过 30 分钟时，会话失效；断线重连后必须重新授权。
 
 
-## 屏幕共享：第一阶段（MediaProjection）
+## 屏幕共享与 WebRTC 实时画面
 
-电视端在存在 active 控制会话时，用户可以手动点击“开始屏幕共享（需电视系统授权）”。应用随后调用 Android 系统 MediaProjection 授权界面；只有用户在系统界面确认后，才启动声明了 `mediaProjection` 类型的前台服务并创建屏幕采集 VirtualDisplay。前台通知会持续显示屏幕采集状态。
+电视端在存在 active 控制会话时，用户可以手动点击“开始屏幕共享（需电视系统授权）”。应用随后调用 Android 系统 MediaProjection 授权界面；只有用户在系统界面确认后，才启动声明了 `mediaProjection` 类型的前台服务。服务使用 WebRTC `ScreenCapturerAndroid` 捕获画面、创建视频轨道，并等待网页端发起 offer。网页端点击“连接电视画面”后创建接收视频的 RTCPeerConnection，双方通过已鉴权的设备 WebSocket 和会话信令 API 交换 SDP/ICE。当前配置 STUN 直连。
 
-- “停止屏幕共享”会停止服务并释放 VirtualDisplay、ImageReader 和 MediaProjection。
+- “停止屏幕共享”会停止服务并释放 ScreenCapturerAndroid、PeerConnection、VideoTrack、VideoSource、SurfaceTextureHelper 和 EGL 资源。
 - 服务端发送 `session.ended` 或电视端 Activity 销毁时，客户端会停止屏幕采集。
 - 系统拒绝授权、控制会话变化或服务启动失败时，不会继续采集。
 - Android 14+ 的 MediaProjection 前台服务权限已在 Manifest 中声明。
-- 当前阶段只验证授权与本地采集生命周期，采集帧会被读取后立即释放；**尚未编码、尚未通过 WebRTC 传输，也不会在网页显示电视画面**。
+- 网页端已加入实时画面区域和接收视频轨道逻辑；Android 已加入 offer/answer、ICE candidate 和视频轨道发送实现。**GitHub Actions 编译成功不等于真实电视端到端验证成功**，目前没有实机结果。
 - DRM 保护内容可能无法采集；应用不绕过系统授权或 DRM。
 
-真实电视的系统授权弹窗、通知显示、不同分辨率及 DRM 行为仍需设备验证。
+当前尚未配置 TURN；在运营商 NAT、企业防火墙或 UDP 受限网络中，STUN 直连可能失败。真实电视的系统授权弹窗、通知显示、不同分辨率、编码性能、网络穿透及 DRM 行为仍需设备验证。
