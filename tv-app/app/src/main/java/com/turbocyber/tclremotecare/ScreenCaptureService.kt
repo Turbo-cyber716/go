@@ -137,7 +137,7 @@ class ScreenCaptureService : Service() {
         projectionCallback = null
         try { projection?.stop() } catch (_: Exception) { }
         projection = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForeground(true)
         super.onDestroy()
     }
 
