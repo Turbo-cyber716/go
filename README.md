@@ -23,10 +23,11 @@ Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker
 - Windows 浏览器虚拟电视：可使用一次性 WebSocket 凭证模拟电视端授权，并通过浏览器屏幕共享测试实时视频链路。
 - PowerShell 一键注册 Windows 虚拟设备，无需先拥有 Android TV 硬件。
 - Windows Go 命令行模拟器和 PowerShell 控制会话冒烟测试。
+- Playwright + Chromium 自动验证浏览器 WebRTC 本地视频轨道、SDP/ICE 协商和资源释放。
 
 ## 重要限制
 
-- WebRTC 功能已接入代码并通过自动化构建，但尚未完成真实 Android TV 端到端验证。
+- 浏览器 WebRTC 本地回环已有 Playwright 自动化冒烟测试；完整网页—Go 服务—电视虚拟端集成测试及真实 Android TV 端到端验证尚未完成。
 - TURN 凭证接口、Android TV 与浏览器动态 ICE 配置均已接入；实际 TURN 中继仍需部署 coturn 并开放对应端口。未配置 TURN 时仍使用 STUN。
 - Windows 浏览器虚拟电视验证的是浏览器屏幕共享和 WebRTC 链路，不等于 Android MediaProjection 已在各品牌电视上兼容。
 - 当前 Android 端实际执行：返回、主页、媒体音量加减与静音；方向键和确认键仍未获得通用系统级注入实现。
