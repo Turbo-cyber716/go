@@ -66,6 +66,12 @@ go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token "<DEVICE_TOK
 
 脚本会提示登录并选择设备，等待模拟器批准会话，发送一次 `enter` 指令，然后结束会话。
 
+## CI 浏览器 WebRTC 自动化测试
+
+Web 前端 CI 使用 Playwright + Chromium 执行 `web/tests/webrtc-loopback.spec.ts`，以浏览器 Canvas 合成视频轨道建立两个本地 RTCPeerConnection，验证 Offer/Answer、ICE 收集、连接建立、远端视频轨道接收及停止后的资源释放。该测试不需要摄像头、实体电视或 coturn。
+
+该测试属于浏览器 WebRTC 引擎冒烟测试，不会启动 Go/MySQL 服务，也不会覆盖网页登录、设备配对、电视授权和完整产品信令流程；这些仍列为下一阶段集成测试。
+
 ## 当前边界
 
 - 自动化构建和浏览器虚拟电视测试不等于真实 Android TV 兼容性验证。
