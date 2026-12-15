@@ -298,7 +298,10 @@ class MainActivity : Activity() {
                 reconnectAttempt = 0
                 reconnectHandler.removeCallbacks(reconnectTask)
                 ScreenCaptureService.onStopped = {
-                    runOnUiThread { screenCaptureActive = false }
+                    runOnUiThread {
+                        screenCaptureActive = false
+                        statusText.text = "屏幕共享已停止。"
+                    }
                 }
                 ScreenCaptureService.signalSender = { signalType, payload ->
                     val currentSessionId = activeControlSessionId
