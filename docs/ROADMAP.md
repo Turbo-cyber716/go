@@ -7,6 +7,8 @@
 - [x] Go、Nuxt、Android CI 构建
 - [x] Windows WebSocket 命令行模拟电视
 - [x] 浏览器虚拟电视：一次性 WebSocket 凭证、手动授权与屏幕共享
+- [x] 控制会话专属短时 TURN 凭证，Android TV 与浏览器按需获取 ICE 配置
+- [x] WebRTC 连接路径识别：区分 P2P 直连与 TURN 中继
 - [x] Windows PowerShell 虚拟设备自动注册与配对码生成
 - [ ] 完整自动化集成测试
 - [ ] 浏览器虚拟电视与网页控制端自动化端到端测试
