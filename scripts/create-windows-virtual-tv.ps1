@@ -42,7 +42,7 @@ try {
     Write-Host "Pairing code (valid for 5 minutes): $($pairing.pairing_code)" -ForegroundColor Yellow
     Write-Host ""
     Write-Host "Sign in to the web app and enter the 6-digit pairing code on the Devices page."
-    Write-Host "然后打开 /simulator，将下面的设备 Token 粘贴到虚拟电视页面："
+    Write-Host "Next open /simulator and paste the device token below:"
     Write-Host $device.device_token -ForegroundColor Yellow
     Write-Host ""
     Write-Host "Security: the device token is shown only once. Do not publish, commit, or share it."
