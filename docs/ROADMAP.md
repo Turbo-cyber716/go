@@ -5,8 +5,10 @@
 - [x] MySQL 初始表结构与迁移
 - [x] Nuxt 4 Web 页面和 Android TV APK 工程
 - [x] Go、Nuxt、Android CI 构建
-- [x] Windows WebSocket 模拟电视
+- [x] Windows WebSocket 命令行模拟电视
+- [x] 浏览器虚拟电视：一次性 WebSocket 凭证、手动授权与屏幕共享
 - [ ] 完整自动化集成测试
+- [ ] 浏览器虚拟电视与网页控制端自动化端到端测试
 
 ## Phase 2：身份与设备
 - [x] 邮箱注册/登录、bcrypt 密码哈希、JWT
