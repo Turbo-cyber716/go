@@ -25,7 +25,7 @@ cp .env.production.example .env
 - `ADMIN_API_KEY`：至少 32 字符的随机管理员密钥。
 - `ALLOWED_ORIGINS`：设置实际访问网站的完整 Origin，例如 `https://remote.example.com`，不要添加路径尾斜杠。
 - `HTTP_PORT`：默认 8080；若由反向代理转发，可保持默认。
-- `TURN_URLS` 与 `TURN_SHARED_SECRET`：可选，配置 coturn 的 TURN 地址和至少 32 字符的 REST shared secret；两者必须同时设置。`TURN_CREDENTIAL_TTL` 默认 10 分钟，允许 1 分钟至 1 小时。
+- `TURN_URLS` 与 `TURN_SHARED_SECRET`：可选，配置 coturn 的 TURN 地址和至少 32 字符的 REST shared secret；两者必须同时设置。`TURN_CREDENTIAL_TTL` 默认 35 分钟，允许 1 分钟至 1 小时。
 
 可在 PowerShell 生成 32 字节随机十六进制密钥：
 
