@@ -96,6 +96,8 @@ TURN_CREDENTIAL_TTL=35m
 
 TURN URL 必须是有效的 `turn:` 或 `turns:` URI，包含主机和有效端口；可选传输参数仅支持 `udp` 或 `tcp`。多个 URI 使用逗号分隔。coturn 的 `static-auth-secret` 必须与 Go 服务的 `TURN_SHARED_SECRET` 完全一致。
 
+仓库提供配置模板：`docs/coturn/turnserver.conf.example`。复制到 coturn 主机的 `/etc/turnserver.conf` 后，替换 realm、server-name、TLS 证书路径和 shared secret。模板中的 `static-auth-secret` 必须与 Go 服务 `TURN_SHARED_SECRET` 完全一致；不要把真实配置文件或私钥提交到 Git。
+
 coturn 配置要点：
 
 - 开启 `use-auth-secret` 与 `static-auth-secret`，并设置 realm。
