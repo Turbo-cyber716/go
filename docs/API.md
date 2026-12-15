@@ -59,3 +59,11 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 - 服务端会校验 session 的 user_id、device_id、active 状态及 30 分钟授权窗口。
 
 当前代码已在网页端创建接收视频的 RTCPeerConnection，在 Android TV 前台服务中使用 WebRTC ScreenCapturerAndroid 生成视频轨道，并完成 offer/answer、ICE candidate 信令交换。默认配置 Google 公共 STUN，尝试 P2P 直连。若网络环境限制 UDP/直连，尚无 TURN 中继回退。GitHub Actions 只能验证编译，尚未用真实电视验证系统录屏授权、编码性能、画面显示、网络穿透和不同厂商兼容性，因此当前属于已实现待实机验证，不承诺所有网络都能连接。
+
+
+## Windows 浏览器虚拟电视凭证
+
+- `POST /api/v1/tv/simulator-ticket`：携带设备 Bearer Token，签发一次性 WebSocket 连接凭证。
+- 返回 `websocket_ticket`，有效期 60 秒，只能成功使用一次。
+- 浏览器通过 `GET /api/v1/ws?ticket=...` 建立设备连接；原始设备 Token 不会放入 WebSocket URL。
+- 凭证摘要仅保存在当前 Go 进程内存中。当前单体部署支持该方式；多实例部署前必须将票据存储改为共享的 Redis 或数据库原子消费机制。
