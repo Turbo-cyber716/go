@@ -58,7 +58,15 @@ GET `/api/v1/ws`，Header: `Authorization: Bearer <device_token>`。
 - 单条 JSON payload 最大 256 KiB；消息只允许 JSON 对象；信令消息超过 1 天会在后续写入时清理。
 - 服务端会校验 session 的 user_id、device_id、active 状态及 30 分钟授权窗口。
 
-当前代码已在网页端创建接收视频的 RTCPeerConnection，在 Android TV 前台服务中使用 WebRTC ScreenCapturerAndroid 生成视频轨道，并完成 offer/answer、ICE candidate 信令交换。默认配置 Google 公共 STUN，尝试 P2P 直连。若网络环境限制 UDP/直连，尚无 TURN 中继回退。GitHub Actions 只能验证编译，尚未用真实电视验证系统录屏授权、编码性能、画面显示、网络穿透和不同厂商兼容性，因此当前属于已实现待实机验证，不承诺所有网络都能连接。
+当前代码已在网页端创建接收视频的 RTCPeerConnection，在 Android TV 前台服务中使用 WebRTC ScreenCapturerAndroid 生成视频轨道，并完成 offer/answer、ICE candidate 信令交换。
+
+- GET `/api/v1/sessions/{sessionID}/ice-servers`：活动控制会话双方获取 ICE server 配置。网页端使用用户 Bearer token；电视端使用设备 Bearer token。服务端只允许会话所属用户或绑定设备访问。
+- 默认返回 Google 公共 STUN。配置 `TURN_URLS` 与 `TURN_SHARED_SECRET` 后，服务端按请求者身份生成 coturn REST API HMAC-SHA1 临时凭证；长期 shared secret 不会下发给浏览器或 APK。
+- `TURN_CREDENTIAL_TTL` 默认 35 分钟，覆盖最长 30 分钟控制会话；成功响应使用 `Cache-Control: no-store`。
+- 浏览器与 Android TV 均从该接口获取 ICE 配置，并在 ICE 建立后尝试显示当前使用 P2P 直连还是 TURN relay。
+- TURN 服务需自行部署 coturn 并开放监听及 relay 端口；未配置时系统仍只使用 STUN。实际是否走 TURN 取决于网络环境和候选协商结果。
+
+GitHub Actions 只能验证编译，尚未用真实电视验证系统录屏授权、编码性能、画面显示、网络穿透和不同厂商兼容性，因此当前属于已实现待实机验证，不承诺所有网络都能连接。
 
 
 ## Windows 浏览器虚拟电视凭证
