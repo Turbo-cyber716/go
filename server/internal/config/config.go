@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -13,6 +14,9 @@ type Config struct {
 	JWTSecret string
 	AllowedOrigins string
 	WebStaticDir string
+	TURNURLs string
+	TURNSharedSecret string
+	TURNCredentialTTL time.Duration
 }
 
 func Load() Config {
@@ -24,10 +28,21 @@ func Load() Config {
 		JWTSecret: os.Getenv("JWT_SECRET"),
 		AllowedOrigins: value("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
 		WebStaticDir: os.Getenv("WEB_STATIC_DIR"),
+		TURNURLs: os.Getenv("TURN_URLS"),
+		TURNSharedSecret: os.Getenv("TURN_SHARED_SECRET"),
+		TURNCredentialTTL: durationValue("TURN_CREDENTIAL_TTL", 10*time.Minute),
 	}
 }
 
 func value(key, fallback string) string {
 	if v := os.Getenv(key); v != "" { return v }
 	return fallback
+}
+
+func durationValue(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" { return fallback }
+	d, err := time.ParseDuration(v)
+	if err != nil || d < time.Minute || d > time.Hour { return fallback }
+	return d
 }
