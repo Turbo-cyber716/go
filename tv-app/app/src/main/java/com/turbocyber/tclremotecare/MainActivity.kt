@@ -232,6 +232,8 @@ class MainActivity : Activity() {
             .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
             .putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
             .putExtra(ScreenCaptureService.EXTRA_SESSION_ID, sessionId)
+            .putExtra(ScreenCaptureService.EXTRA_SERVER_URL, prefs.getString("server_url", baseUrl()) ?: baseUrl())
+            .putExtra(ScreenCaptureService.EXTRA_DEVICE_TOKEN, prefs.getString("device_token", "") ?: "")
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent)
