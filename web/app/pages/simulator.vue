@@ -164,9 +164,22 @@ const startSharing = async () => {
     connection.onconnectionstatechange = () => {
       statusMessage.value = 'WebRTC 连接状态：' + connection.connectionState
     }
+    const updateConnectionPath = async () => {
+      const stats = await connection.getStats()
+      let pair: any
+      stats.forEach((item: any) => {
+        if (item.type === 'transport' && item.selectedCandidatePairId) pair = stats.get(item.selectedCandidatePairId)
+        else if (item.type === 'candidate-pair' && item.state === 'succeeded' && item.nominated) pair = item
+      })
+      if (!pair) return
+      const localCandidate = stats.get(pair.localCandidateId) as any
+      statusMessage.value = localCandidate?.candidateType === 'relay'
+        ? 'ICE 已建立：当前通过 TURN 中继传输画面。'
+        : 'ICE 已建立：当前使用 P2P 直连传输画面。'
+    }
     connection.oniceconnectionstatechange = () => {
       if (connection.iceConnectionState === 'connected' || connection.iceConnectionState === 'completed') {
-        statusMessage.value = 'ICE 网络通道已建立。'
+        void updateConnectionPath()
       } else if (connection.iceConnectionState === 'disconnected') {
         statusMessage.value = 'ICE 网络暂时中断，正在等待网络恢复。'
       } else if (connection.iceConnectionState === 'failed') {
