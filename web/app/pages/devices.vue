@@ -23,6 +23,7 @@ let signalPolling = false
 let offerSent = false
 let pendingLocalCandidates: RTCIceCandidateInit[] = []
 let pendingRemoteCandidates: RTCIceCandidateInit[] = []
+let iceRestartAttempts = 0
 
 const headers = computed(() => ({ Authorization: `Bearer ${token.value}` }))
 const selectedDevice = computed(() => devices.value.find(device => device.id === selectedId.value) || null)
@@ -146,6 +147,24 @@ const pollWebRTCSignals = async () => {
     signalPolling = false
   }
 }
+const restartLiveViewIce = async () => {
+  const peer = rtcPeer
+  if (!peer || !sessionId.value) return
+  try {
+    offerSent = false
+    pendingLocalCandidates = []
+    peer.restartIce()
+    const offer = await peer.createOffer({ iceRestart: true })
+    await peer.setLocalDescription(offer)
+    await sendWebRTCSignal('offer', { type: offer.type, sdp: offer.sdp || '' })
+    offerSent = true
+    for (const candidate of pendingLocalCandidates) await sendWebRTCSignal('ice-candidate', candidate)
+    pendingLocalCandidates = []
+    message.value = '正在重新协商 ICE 网络路径…'
+  } catch (error: any) {
+    errorMessage.value = error?.data?.error || error?.message || 'ICE 自动重连失败，请重新连接电视画面。'
+  }
+}
 const startLiveView = async () => {
   if (sessionStatus.value !== 'active' || !selectedDevice.value || selectedDevice.value.status !== 'online') return
   if (viewing.value) return
@@ -153,6 +172,7 @@ const startLiveView = async () => {
   message.value = '正在建立安全信令连接…请先确认电视端已手动开启屏幕共享。'
   try {
     signalCursor = 0
+    iceRestartAttempts = 0
     offerSent = false
     pendingLocalCandidates = []
     pendingRemoteCandidates = []
@@ -203,7 +223,13 @@ const startLiveView = async () => {
       } else if (peer.iceConnectionState === 'disconnected') {
         message.value = 'ICE 网络暂时中断，正在等待网络恢复。'
       } else if (peer.iceConnectionState === 'failed') {
-        message.value = 'ICE 连接失败。请检查 TURN 服务、域名解析和防火墙端口。'
+        if (iceRestartAttempts < 1) {
+          iceRestartAttempts += 1
+          message.value = 'ICE 连接失败，正在自动尝试重新协商网络路径…'
+          void restartLiveViewIce()
+        } else {
+          message.value = 'ICE 自动重连失败。请检查 TURN 服务、域名解析和防火墙端口，然后重新连接。'
+        }
       }
     }
     signalPollTimer = setInterval(() => { void pollWebRTCSignals() }, 700)
