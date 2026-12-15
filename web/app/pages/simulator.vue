@@ -166,14 +166,22 @@ const startSharing = async () => {
     }
     const updateConnectionPath = async () => {
       const stats = await connection.getStats()
-      let pair: any
+      let selectedPairId: string | undefined
+      const candidatePairs: any[] = []
       stats.forEach((item: any) => {
-        if (item.type === 'transport' && item.selectedCandidatePairId) pair = stats.get(item.selectedCandidatePairId)
-        else if (item.type === 'candidate-pair' && item.state === 'succeeded' && item.nominated) pair = item
+        if (item.type === 'transport' && item.selectedCandidatePairId) selectedPairId = item.selectedCandidatePairId
+        if (item.type === 'candidate-pair' && item.state === 'succeeded') candidatePairs.push(item)
       })
+      const pair = (selectedPairId ? stats.get(selectedPairId) : undefined)
+        ?? candidatePairs.find((item: any) => item.selected)
+        ?? candidatePairs.find((item: any) => item.nominated)
       if (!pair) return
       const localCandidate = stats.get(pair.localCandidateId) as any
-      statusMessage.value = localCandidate?.candidateType === 'relay'
+      if (!localCandidate) {
+        statusMessage.value = 'ICE 已连接，但暂时无法识别实际传输路径。'
+        return
+      }
+      statusMessage.value = localCandidate.candidateType === 'relay'
         ? 'ICE 已建立：当前通过 TURN 中继传输画面。'
         : 'ICE 已建立：当前使用 P2P 直连传输画面。'
     }
