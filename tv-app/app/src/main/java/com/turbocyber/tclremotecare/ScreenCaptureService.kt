@@ -89,9 +89,16 @@ class ScreenCaptureService : Service() {
     }
 
     private fun startWebRTC(permissionData: Intent) {
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions()
-        )
+        if (factoryInitialized.compareAndSet(false, true)) {
+            try {
+                PeerConnectionFactory.initialize(
+                    PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions()
+                )
+            } catch (error: Exception) {
+                factoryInitialized.set(false)
+                throw error
+            }
+        }
         val egl = EglBase.create()
         eglBase = egl
         val peerFactory = PeerConnectionFactory.builder()
@@ -108,7 +115,10 @@ class ScreenCaptureService : Service() {
             override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
                 Log.i(TAG, "ICE state: " + state.name)
-                if (state == PeerConnection.IceConnectionState.FAILED) stopSelf()
+                if (state == PeerConnection.IceConnectionState.FAILED) {
+                    emitSignal("end", JSONObject().put("reason", "ice_failed"))
+                    stopSelf()
+                }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
@@ -135,6 +145,7 @@ class ScreenCaptureService : Service() {
         val screenCapturer = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
             override fun onStop() {
                 Log.i(TAG, "MediaProjection stopped")
+                emitSignal("end", JSONObject().put("reason", "media_projection_stopped"))
                 stopSelf()
             }
         })
@@ -231,7 +242,10 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
-        if (active === this) active = null
+        if (active === this) {
+            active = null
+            onStopped?.invoke()
+        }
         try { capturer?.stopCapture() } catch (_: Exception) { }
         try { capturer?.dispose() } catch (_: Exception) { }
         capturer = null
@@ -261,6 +275,8 @@ class ScreenCaptureService : Service() {
         @Volatile var active: ScreenCaptureService? = null
             private set
         @Volatile var signalSender: ((String, JSONObject) -> Unit)? = null
+        @Volatile var onStopped: (() -> Unit)? = null
+        private val factoryInitialized = java.util.concurrent.atomic.AtomicBoolean(false)
         private const val CHANNEL_ID = "screen_capture"
         private const val NOTIFICATION_ID = 4201
         private const val TAG = "ScreenCaptureService"
