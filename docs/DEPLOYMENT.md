@@ -1,6 +1,6 @@
 # 部署指南
 
-当前部署目标是一个 Go 应用容器加一个 MySQL 容器。Nuxt 在 Docker 构建阶段生成静态文件，最终由 Go 同进程托管；生产环境不需要单独运行 Node/Nuxt 服务。
+当前部署目标是一个 Go 应用容器加一个 MySQL 容器。Nuxt 在 Docker 构建阶段生成静态文件，最终由 Go 同进程托管；生产环境不需要单独运行 Node/Nuxt 服务。TURN 是可选的独立 coturn 服务，不启用时系统仍可使用 STUN。
 
 ## 1. 准备
 
@@ -25,7 +25,8 @@ cp .env.production.example .env
 - `ADMIN_API_KEY`：至少 32 字符的随机管理员密钥。
 - `ALLOWED_ORIGINS`：设置实际访问网站的完整 Origin，例如 `https://remote.example.com`，不要添加路径尾斜杠。
 - `HTTP_PORT`：默认 8080；若由反向代理转发，可保持默认。
-- `TURN_URLS` 与 `TURN_SHARED_SECRET`：可选，配置 coturn 的 TURN 地址和至少 32 字符的 REST shared secret；两者必须同时设置。`TURN_CREDENTIAL_TTL` 默认 35 分钟，允许 1 分钟至 1 小时。
+- `TURN_URLS`、`TURN_SHARED_SECRET`：可选，配置 coturn TURN URI 和至少 32 字符的 REST shared secret。两者必须同时设置。
+- `TURN_CREDENTIAL_TTL`：TURN 临时凭证有效期，默认 35 分钟，允许 1 分钟至 1 小时；建议保持默认值，覆盖最长 30 分钟的控制会话。
 
 可在 PowerShell 生成 32 字节随机十六进制密钥：
 
@@ -36,7 +37,7 @@ $rng.GetBytes($bytes)
 [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
 ```
 
-分别生成 JWT_SECRET 和 ADMIN_API_KEY，不要共用同一个值，也不要提交 `.env`。
+分别生成 JWT_SECRET、ADMIN_API_KEY 和 TURN_SHARED_SECRET，不要共用同一个值，也不要提交 `.env`。
 
 ## 3. 启动
 
@@ -57,8 +58,6 @@ curl http://127.0.0.1:8080/api/v1/health
 ## 4. 配置 HTTPS/WSS
 
 不要直接将 8080 端口暴露给公网作为最终生产入口。使用 Caddy/Nginx 将 HTTPS 域名反向代理到 `127.0.0.1:8080`，并启用 WebSocket Upgrade。电视 App 和浏览器生产环境统一使用 HTTPS/WSS。
-
-反向代理示意：
 
 ```text
 Internet
@@ -81,9 +80,11 @@ curl -X POST https://remote.example.com/api/v1/admin/device-enrollment-codes \
 
 把响应中的 `enrollment_code` 临时输入电视 App 完成注册。电视成功注册后会获得独立设备 token；不要把管理员密钥或注册码写进 APK。
 
-## 6. 可选 TURN 中继
+## 6. 可选 coturn TURN 中继
 
-当前默认仅使用 STUN。若需要提高运营商 NAT、企业网络或 UDP 受限环境下的连通率，可在独立公网主机部署 coturn，并启用 TURN REST API（`use-auth-secret` / `static-auth-secret`）。Go 服务端不保存或下发长期静态凭证，而是在已授权控制会话内按需生成短时 HMAC-SHA1 凭证；TURN 临时凭证默认有效 35 分钟（可通过 `TURN_CREDENTIAL_TTL` 调整，范围 1 分钟至 1 小时）。
+默认配置只返回 Google 公共 STUN。若需要提高运营商 NAT、企业网络或 UDP 受限环境下的连通率，可在独立公网主机部署 coturn，并启用 TURN REST API（`use-auth-secret` / `static-auth-secret`）。
+
+Go 服务端在已授权控制会话内按请求者身份生成 coturn REST API 兼容的短时 HMAC-SHA1 凭证。长期 shared secret 只保存在 Go 服务端，不会下发到浏览器或 APK。浏览器与 Android TV 都会调用会话 ICE 配置接口获取 STUN/TURN 列表和临时凭证。
 
 示例环境变量（替换为真实域名和高强度随机密钥）：
 
@@ -93,12 +94,22 @@ TURN_SHARED_SECRET=replace-with-at-least-32-random-characters
 TURN_CREDENTIAL_TTL=35m
 ```
 
-防火墙需开放 coturn 配置的监听端口及 relay UDP 端口范围。若 coturn 位于 NAT 后方，必须正确配置公网/内网映射和 external-ip。不要把 coturn 长期 shared secret 写入前端、APK 或提交到 Git。TURN 会增加带宽和流量费用；先 STUN 直连，必要时再由 ICE 自动选择 relay candidate。浏览器与 Android TV 均已在活动控制会话内调用 ICE 配置接口；服务端按请求者身份生成临时 TURN 凭证。连接后可通过 WebRTC 统计信息识别当前使用 P2P 直连还是 TURN relay。是否实际走 TURN 仍取决于 coturn 可达性、网络 NAT 和 ICE 候选协商。
+TURN URL 必须是有效的 `turn:` 或 `turns:` URI，包含主机和有效端口；可选传输参数仅支持 `udp` 或 `tcp`。多个 URI 使用逗号分隔。coturn 的 `static-auth-secret` 必须与 Go 服务的 `TURN_SHARED_SECRET` 完全一致。
+
+coturn 配置要点：
+
+- 开启 `use-auth-secret` 与 `static-auth-secret`，并设置 realm。
+- 开放 TURN 监听端口（示例 UDP/TCP 3478、TLS 5349）。
+- 配置 relay UDP 端口范围，并在防火墙放行该范围。
+- 若 coturn 位于 NAT 后方，正确配置公网/内网映射和 `external-ip`。
+- 生产环境建议同时提供 UDP 与 TCP/TLS 入口，以适应受限网络；TLS 证书和域名需正确配置。
+- TURN 会消耗服务器带宽并产生流量费用；只有 ICE 协商选中 relay candidate 时媒体才会经过 TURN。
+
+35 分钟凭证 TTL 覆盖当前最长 30 分钟控制会话。若未来调整会话最长时长，应同步调整凭证 TTL，并保证 coturn 的用户凭证过期时间策略与服务端一致。TURN 凭证接口仅允许当前活动控制会话所属用户或对应电视设备调用。
 
 ## 7. 更新与备份
 
 ```bash
-docker compose pull
 docker compose up -d --build
 ```
 
@@ -113,6 +124,8 @@ docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" tcl_remo
 ## 当前交付边界
 
 - Go + Nuxt 静态站点同进程托管与 Docker Compose 部署文件已加入仓库，仍需在目标 VPS 上做首次部署验证。
-- 当前已实现账号、设备注册/配对、授权控制会话和基础遥控命令链路。
-- Android 屏幕采集、MediaProjection、WebRTC 视频传输及动态 TURN ICE 配置已接入代码；仍需真实电视与真实 coturn 环境验证采集性能、视频链路和网络穿透。
-- 模拟器的自动批准只用于本地联调，不能替代真实电视端授权测试。
+- 账号、设备注册/配对、控制会话授权、遥控命令 ACK、WebRTC 信令与媒体采集代码已接入。
+- Android MediaProjection 必须由电视端用户主动确认；服务停止或系统撤销授权后会释放采集和 WebRTC 资源。
+- Windows 浏览器虚拟电视可在没有实体电视的情况下验证浏览器屏幕共享、信令和 ICE 协商链路。
+- 自动化构建成功不等于真实电视端到端验证成功。电视厂商兼容性、系统录屏授权、编码性能、方向键/确认键执行和真实网络穿透仍需逐型号验证。
+- 不绕过 Android 系统授权或 DRM；DRM 内容可能无法采集。
