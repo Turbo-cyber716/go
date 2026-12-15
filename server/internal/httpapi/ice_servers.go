@@ -1,0 +1,85 @@
+package httpapi
+
+import (
+	"crypto/hmac"
+	"crypto/sha1"
+	"crypto/subtle"
+	"encoding/base64"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type iceServer struct {
+	URLs           []string `json:"urls"`
+	Username       string   `json:"username,omitempty"`
+	Credential     string   `json:"credential,omitempty"`
+	CredentialType string   `json:"credentialType,omitempty"`
+}
+
+func turnRESTCredentials(secret string, userID uint64, now time.Time, ttl time.Duration) (string, string) {
+	expiresAt := now.Add(ttl).Unix()
+	username := strconv.FormatInt(expiresAt, 10) + ":" + strconv.FormatUint(userID, 10)
+	mac := hmac.New(sha1.New, []byte(secret))
+	_, _ = mac.Write([]byte(username))
+	password := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	return username, password
+}
+
+func (s *Server) getICEServers(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil {
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable")
+		return
+	}
+	claims, ok := s.authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	sessionID := r.PathValue("sessionID")
+	var active bool
+	if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM control_sessions
+		WHERE id = ? AND user_id = ? AND status = 'active'
+		AND approved_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))`, sessionID, claims.UserID).Scan(&active); err != nil {
+		writeError(w, http.StatusInternalServerError, "session_lookup_failed")
+		return
+	}
+	if !active {
+		writeError(w, http.StatusForbidden, "active_control_session_required")
+		return
+	}
+
+	servers := []iceServer{{URLs: []string{"stun:stun.l.google.com:19302"}}}
+	if len(s.turnURLs) > 0 {
+		if len(s.turnSharedSecret) < 32 {
+			writeError(w, http.StatusServiceUnavailable, "turn_not_configured")
+			return
+		}
+		urls := make([]string, 0, len(s.turnURLs))
+		for _, raw := range s.turnURLs {
+			value := strings.TrimSpace(raw)
+			if strings.HasPrefix(value, "turn:") || strings.HasPrefix(value, "turns:") {
+				urls = append(urls, value)
+			}
+		}
+		if len(urls) == 0 {
+			writeError(w, http.StatusServiceUnavailable, "turn_urls_invalid")
+			return
+		}
+		username, credential := turnRESTCredentials(s.turnSharedSecret, claims.UserID, time.Now(), s.turnCredentialTTL)
+		servers = append(servers, iceServer{
+			URLs: urls, Username: username, Credential: credential, CredentialType: "password",
+		})
+	}
+	w.Header().Set("Cache-Control", "no-store, private")
+	w.Header().Set("Pragma", "no-cache")
+	writeJSON(w, http.StatusOK, map[string]any{"ice_servers": servers, "expires_in": int(s.turnCredentialTTL.Seconds())})
+}
+
+func verifyTURNRESTCredentials(secret, username, credential string) bool {
+	mac := hmac.New(sha1.New, []byte(secret))
+	_, _ = mac.Write([]byte(username))
+	expected := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(credential)) == 1
+}
