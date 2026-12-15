@@ -21,6 +21,7 @@ Nuxt 生产构建产物由 Go 同进程托管；仓库提供 Dockerfile、Docker
 - Android TV 在用户明确批准 MediaProjection 系统授权后，通过前台服务采集屏幕并创建 WebRTC 视频轨道。
 - 网页端可发起 WebRTC Offer，完成 SDP/ICE 信令交换并接收电视视频轨道。
 - Windows 浏览器虚拟电视：可使用一次性 WebSocket 凭证模拟电视端授权，并通过浏览器屏幕共享测试实时视频链路。
+- PowerShell 一键注册 Windows 虚拟设备，无需先拥有 Android TV 硬件。
 - Windows Go 命令行模拟器和 PowerShell 控制会话冒烟测试。
 
 ## 重要限制
