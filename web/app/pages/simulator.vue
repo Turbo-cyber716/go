@@ -13,7 +13,6 @@ let socket: WebSocket | null = null
 let peer: RTCPeerConnection | null = null
 let localStream: MediaStream | null = null
 let pendingCandidates: RTCIceCandidateInit[] = []
-let disposed = false
 
 const sendSocket = (data: Record<string, any>) => {
   if (socket?.readyState !== WebSocket.OPEN) throw new Error('设备连接已断开')
@@ -25,7 +24,7 @@ const sendSignal = (type: 'answer' | 'ice-candidate' | 'end', payload: Record<st
 }
 const stopSharing = (notifyServer = true) => {
   if (notifyServer && peer && sessionActive.value && socket?.readyState === WebSocket.OPEN) {
-    try { sendSignal('end', { reason: 'windows_simulator_stopped' }) } catch { /* socket closed */ }
+    try { sendSignal('end', { reason: 'windows_simulator_stopped' }) } catch { /* 连接可能已经关闭 */ }
   }
   peer?.close()
   peer = null
@@ -44,25 +43,32 @@ const closeConnection = () => {
   sessionActive.value = false
   connectionStatus.value = '未连接'
 }
-const connectDevice = () => {
+const connectDevice = async () => {
   errorMessage.value = ''
   if (!deviceToken.value.trim()) {
     errorMessage.value = '请输入电视设备独立 Token。'
     return
   }
   if (socket && socket.readyState <= WebSocket.OPEN) return
+  connectionStatus.value = '正在获取一次性连接凭证'
   try {
+    const { websocket_ticket } = await $fetch<{ websocket_ticket: string }>('/api/v1/tv/simulator-ticket', {
+      baseURL: config.public.apiBase,
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + deviceToken.value.trim() },
+      body: {},
+    })
+    if (connectionStatus.value !== '正在获取一次性连接凭证') return
     const endpoint = new URL('/api/v1/ws', config.public.apiBase)
     endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(endpoint, [])
+    endpoint.searchParams.set('ticket', websocket_ticket)
+    const ws = new WebSocket(endpoint)
     socket = ws
     connectionStatus.value = '正在连接'
     ws.onopen = () => {
       if (socket !== ws) return
-      // Device authentication is sent as a short-lived first frame for browser-based simulation.
-      ws.send(JSON.stringify({ type: 'simulator.auth', token: deviceToken.value.trim() }))
       connectionStatus.value = '已连接'
-      statusMessage.value = 'WebSocket 已建立。等待服务端确认设备身份。'
+      statusMessage.value = '设备身份验证成功，等待网页端请求控制。'
     }
     ws.onmessage = (event) => {
       if (socket !== ws) return
@@ -105,7 +111,7 @@ const connectDevice = () => {
       statusMessage.value = '设备连接已断开。'
     }
   } catch (error: any) {
-    errorMessage.value = error?.message || '无法创建 WebSocket 连接'
+    errorMessage.value = error?.data?.error || error?.message || '获取设备连接凭证失败'
     connectionStatus.value = '连接失败'
   }
 }
@@ -129,21 +135,24 @@ const startSharing = async () => {
     return
   }
   try {
-    localStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 20 } }, audio: false })
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 15, max: 20 } },
+      audio: false,
+    })
     if (!sessionActive.value || socket?.readyState !== WebSocket.OPEN) {
-      localStream.getTracks().forEach(track => track.stop())
-      localStream = null
+      stream.getTracks().forEach(track => track.stop())
       return
     }
+    localStream = stream
     if (localVideo.value) {
-      localVideo.value.srcObject = localStream
+      localVideo.value.srcObject = stream
       void localVideo.value.play().catch(() => undefined)
     }
     const connection = new RTCPeerConnection({
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     })
     peer = connection
-    localStream.getTracks().forEach(track => connection.addTrack(track, localStream!))
+    stream.getTracks().forEach(track => connection.addTrack(track, stream))
     connection.onicecandidate = (event) => {
       if (!event.candidate || peer !== connection) return
       try { sendSignal('ice-candidate', event.candidate.toJSON()) } catch (error: any) {
@@ -153,7 +162,7 @@ const startSharing = async () => {
     connection.onconnectionstatechange = () => {
       statusMessage.value = 'WebRTC 连接状态：' + connection.connectionState
     }
-    localStream.getVideoTracks()[0]?.addEventListener('ended', () => stopSharing())
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => stopSharing())
     sharing.value = true
     statusMessage.value = '本机屏幕已授权共享，等待网页控制端发起视频连接。'
   } catch (error: any) {
@@ -193,16 +202,13 @@ const handleSignal = async (type: string, payload: any) => {
 const stopSession = () => {
   stopSharing()
   if (sessionId.value && socket?.readyState === WebSocket.OPEN) {
-    try { sendSocket({ type: 'session.response', session_id: sessionId.value, approved: false }) } catch { /* ignore */ }
+    try { sendSocket({ type: 'session.response', session_id: sessionId.value, approved: false }) } catch { /* 忽略断线 */ }
   }
   sessionId.value = ''
   sessionPending.value = false
   sessionActive.value = false
 }
-onUnmounted(() => {
-  disposed = true
-  closeConnection()
-})
+onUnmounted(closeConnection)
 </script>
 
 <template>
@@ -218,11 +224,11 @@ onUnmounted(() => {
       <label for="device-token">电视设备独立 Token</label>
       <input id="device-token" v-model="deviceToken" type="password" autocomplete="off" placeholder="粘贴电视注册成功后返回的 device_token">
       <div class="actions">
-        <button :disabled="connectionStatus === '正在连接' || connectionStatus === '已连接'" @click="connectDevice">连接模拟电视</button>
-        <button class="secondary" :disabled="connectionStatus === '未连接' || connectionStatus === '已断开'" @click="closeConnection">断开连接</button>
+        <button :disabled="['正在获取一次性连接凭证', '正在连接', '已连接'].includes(connectionStatus)" @click="connectDevice">连接模拟电视</button>
+        <button class="secondary" :disabled="['未连接', '已断开'].includes(connectionStatus)" @click="closeConnection">断开连接</button>
         <span class="status">{{ connectionStatus }}</span>
       </div>
-      <p class="hint">Token 仅保存在当前页面内存，不写入 localStorage 或服务器日志。请勿在公共电脑使用。</p>
+      <p class="hint">浏览器先用设备 Token 换取 60 秒有效、只能使用一次的 WebSocket 凭证。原始 Token 不会通过 WebSocket URL 发送，也不会写入本地存储。</p>
     </section>
     <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
     <section class="panel">
@@ -245,4 +251,5 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.simulator{width:min(900px,calc(100% - 36px));min-height:100vh;margin:auto;color:#f4f6fb;font-family:Inter,"Segoe UI",sans-serif}header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2a3241;color:#9ca9bb;font-size:13px}header a{color:#fff;text-decoration:none;font-weight:700}.intro{padding:52px 0 30px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{margin:10px 0;font-size:clamp(30px,5vw,46px);letter-spacing:-.05em}.intro>p:last-child,.panel>p,.hint,footer{color:#9aa6b8;line-height:1.7}.panel{margin:16px 0;padding:22px;background:#121722;border:1px solid #2a3241;border-radius:12px}.panel h2{margin:0 0 16px;font-size:18px}.panel label{display:block;margin-bottom:8px;color:#cbd3df;font-size:13px}.panel input{width:100%;padding:13px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit}.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#303a4c;color:#e3eaf5}.danger{background:#66343b;color:#ffe0e3}.status{padding:6px 10px;border-radius:20px;background:#263246;color:#b8c8ed;font-size:12px}.hint{font-size:12px}.section-title{display:flex;justify-content:space-between;align-items:center}.section-title h2{margin:0}.panel video{display:block;width:100%;max-height:420px;aspect-ratio:16/9;object-fit:contain;background:#05080d;border-radius:8px;margin-top:18px}.error{padding:12px;background:#3c2025;border-radius:8px;color:#ffb7be}footer{padding:30px 0 44px;font-size:12px}@media(max-width:560px){.panel{padding:16px}.intro{padding-top:36px}}\n</style>
+.simulator{width:min(900px,calc(100% - 36px));min-height:100vh;margin:auto;color:#f4f6fb;font-family:Inter,"Segoe UI",sans-serif}header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2a3241;color:#9ca9bb;font-size:13px}header a{color:#fff;text-decoration:none;font-weight:700}.intro{padding:52px 0 30px}.eyebrow{color:#91a8e8;font-size:11px;letter-spacing:.18em}h1{margin:10px 0;font-size:clamp(30px,5vw,46px);letter-spacing:-.05em}.intro>p:last-child,.panel>p,.hint,footer{color:#9aa6b8;line-height:1.7}.panel{margin:16px 0;padding:22px;background:#121722;border:1px solid #2a3241;border-radius:12px}.panel h2{margin:0 0 16px;font-size:18px}.panel label{display:block;margin-bottom:8px;color:#cbd3df;font-size:13px}.panel input{width:100%;padding:13px;border:1px solid #394357;border-radius:8px;background:#0b1018;color:white;font:inherit}.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}button{padding:12px 16px;border:0;border-radius:8px;background:#819cf0;color:#111827;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#303a4c;color:#e3eaf5}.danger{background:#66343b;color:#ffe0e3}.status{padding:6px 10px;border-radius:20px;background:#263246;color:#b8c8ed;font-size:12px}.hint{font-size:12px}.section-title{display:flex;justify-content:space-between;align-items:center}.section-title h2{margin:0}.panel video{display:block;width:100%;max-height:420px;aspect-ratio:16/9;object-fit:contain;background:#05080d;border-radius:8px;margin-top:18px}.error{padding:12px;background:#3c2025;border-radius:8px;color:#ffb7be}footer{padding:30px 0 44px;font-size:12px}@media(max-width:560px){.panel{padding:16px}.intro{padding-top:36px}}
+</style>
