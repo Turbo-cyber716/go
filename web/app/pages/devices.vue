@@ -156,9 +156,11 @@ const startLiveView = async () => {
     offerSent = false
     pendingLocalCandidates = []
     pendingRemoteCandidates = []
-    const peer = new RTCPeerConnection({
-      iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
-    })
+    const iceConfig = await $fetch<{ ice_servers: RTCIceServer[] }>(
+      '/api/v1/sessions/' + encodeURIComponent(sessionId.value) + '/ice-servers',
+      { baseURL: config.public.apiBase, headers: headers.value },
+    )
+    const peer = new RTCPeerConnection({ iceServers: iceConfig.ice_servers })
     rtcPeer = peer
     viewing.value = true
     peer.ontrack = (event) => {
@@ -180,6 +182,15 @@ const startLiveView = async () => {
       if (peer.connectionState === 'connected') message.value = 'WebRTC 已连接，等待电视视频画面。'
       if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) {
         message.value = '视频连接状态：' + peer.connectionState
+      }
+    }
+    peer.oniceconnectionstatechange = () => {
+      if (peer.iceConnectionState === 'connected' || peer.iceConnectionState === 'completed') {
+        message.value = 'ICE 网络通道已建立，等待视频画面。'
+      } else if (peer.iceConnectionState === 'disconnected') {
+        message.value = 'ICE 网络暂时中断，正在等待网络恢复。'
+      } else if (peer.iceConnectionState === 'failed') {
+        message.value = 'ICE 连接失败。请检查 TURN 服务、域名解析和防火墙端口。'
       }
     }
     signalPollTimer = setInterval(() => { void pollWebRTCSignals() }, 700)
