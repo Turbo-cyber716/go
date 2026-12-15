@@ -60,6 +60,8 @@ func New(db *sql.DB, adminAPIKey, jwtSecret string, origins []string, logger *lo
 	mux.HandleFunc("POST /api/v1/devices/{id}/sessions", s.requestControlSession)
 	mux.HandleFunc("GET /api/v1/devices/{id}/session", s.getControlSession)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionID}/end", s.endControlSession)
+	mux.HandleFunc("POST /api/v1/sessions/{sessionID}/signals", s.postWebRTCSignal)
+	mux.HandleFunc("GET /api/v1/sessions/{sessionID}/signals", s.getWebRTCSignals)
 	mux.HandleFunc("POST /api/v1/devices/{id}/commands", s.sendDeviceCommand)
 	mux.HandleFunc("GET /api/v1/ws", s.deviceSocket)
 	return s.withCORS(s.logRequests(mux))
