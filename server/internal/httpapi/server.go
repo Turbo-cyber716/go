@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"database/sql"
-	"sync"
 	"log"
 	"net/http"
 	"strings"
