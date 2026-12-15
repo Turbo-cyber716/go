@@ -93,7 +93,7 @@ TURN_SHARED_SECRET=replace-with-at-least-32-random-characters
 TURN_CREDENTIAL_TTL=10m
 ```
 
-防火墙需开放 coturn 配置的监听端口及 relay UDP 端口范围。若 coturn 位于 NAT 后方，必须正确配置公网/内网映射和 external-ip。不要把 coturn 长期 shared secret 写入前端、APK 或提交到 Git。TURN 会增加带宽和流量费用；先 STUN 直连，必要时再由 ICE 自动选择 relay candidate。当前 Android TV 端仍需接入该动态 ICE 配置后才会使用 TURN，浏览器端已支持按会话获取配置。
+防火墙需开放 coturn 配置的监听端口及 relay UDP 端口范围。若 coturn 位于 NAT 后方，必须正确配置公网/内网映射和 external-ip。不要把 coturn 长期 shared secret 写入前端、APK 或提交到 Git。TURN 会增加带宽和流量费用；先 STUN 直连，必要时再由 ICE 自动选择 relay candidate。浏览器与 Android TV 均已在活动控制会话内调用 ICE 配置接口；服务端按请求者身份生成临时 TURN 凭证。连接后可通过 WebRTC 统计信息识别当前使用 P2P 直连还是 TURN relay。是否实际走 TURN 仍取决于 coturn 可达性、网络 NAT 和 ICE 候选协商。
 
 ## 7. 更新与备份
 
@@ -114,5 +114,5 @@ docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" tcl_remo
 
 - Go + Nuxt 静态站点同进程托管与 Docker Compose 部署文件已加入仓库，仍需在目标 VPS 上做首次部署验证。
 - 当前已实现账号、设备注册/配对、授权控制会话和基础遥控命令链路。
-- Android 屏幕采集、MediaProjection、WebRTC 视频传输和 TURN 尚未实现。
+- Android 屏幕采集、MediaProjection、WebRTC 视频传输及动态 TURN ICE 配置已接入代码；仍需真实电视与真实 coturn 环境验证采集性能、视频链路和网络穿透。
 - 模拟器的自动批准只用于本地联调，不能替代真实电视端授权测试。
