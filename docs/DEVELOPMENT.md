@@ -60,3 +60,10 @@ go run ./cmd/tv-simulator -url ws://127.0.0.1:8080/api/v1/ws -token <设备Token
 
 ## Android TV
 使用 Android Studio 打开 tv-app，等待 Gradle Sync 后构建 app 模块。设备兼容性需要逐台测试。
+
+
+## Windows 浏览器虚拟电视
+
+启动 Go 服务、MySQL 并完成设备注册和配对后，使用 Windows Chrome/Edge 登录网页，在另一标签页打开 `http://localhost:3000/simulator`。输入测试设备 Token 连接，网页遥控端发起控制请求后，在模拟器页面手动批准，再主动点击“开始共享 Windows 屏幕”。最后回到设备管理页点击“连接电视画面”，验证视频接收。
+
+浏览器通过设备 Token 换取 60 秒有效的一次性 WebSocket 凭证，不会将设备 Token 放进 WebSocket URL。详细步骤见 `docs/WINDOWS-SIMULATOR.md`。
