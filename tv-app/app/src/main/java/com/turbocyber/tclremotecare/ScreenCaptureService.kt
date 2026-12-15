@@ -166,8 +166,7 @@ class ScreenCaptureService : Service() {
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
                 Log.i(TAG, "ICE state: " + state.name)
                 if (state == PeerConnection.IceConnectionState.FAILED) {
-                    emitSignal("end", JSONObject().put("reason", "ice_failed"))
-                    stopSelf()
+                    Log.w(TAG, "ICE negotiation failed; keeping the user-authorized capture session alive for a possible ICE restart")
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
