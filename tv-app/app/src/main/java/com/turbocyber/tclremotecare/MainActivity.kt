@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                 startService(serviceIntent)
             }
             screenCaptureActive = true
-            statusText.text = "屏幕采集已启动。当前版本尚未将画面传输到网页；可随时停止共享。"
+            statusText.text = "屏幕采集服务已启动，等待网页端发起 WebRTC 视频连接。可随时停止共享。"
             appendLog("MediaProjection 已获系统授权并启动前台采集服务。")
         } catch (error: Exception) {
             screenCaptureActive = false
