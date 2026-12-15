@@ -11,8 +11,8 @@
 - [x] WebRTC 连接路径识别：区分 P2P 直连与 TURN 中继
 - [x] 浏览器 ICE 失败后自动尝试一次重新协商
 - [x] Windows PowerShell 虚拟设备自动注册与配对码生成
-- [ ] 完整自动化集成测试
-- [ ] 浏览器虚拟电视与网页控制端自动化端到端测试
+- [x] Chromium 浏览器 WebRTC Loopback 自动化测试（合成视频轨道、SDP/ICE 协商、接收轨道、连接释放）
+- [ ] 浏览器虚拟电视与网页控制端连接真实 Go/MySQL 服务的端到端自动化测试
 
 ## Phase 2：身份与设备
 - [x] 邮箱注册/登录、bcrypt 密码哈希、JWT
