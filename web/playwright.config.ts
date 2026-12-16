@@ -18,5 +18,8 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173/login',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
+    env: {
+      NUXT_PUBLIC_API_BASE: 'http://127.0.0.1:4173',
+    },
   },
 })
