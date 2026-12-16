@@ -1,20 +1,19 @@
 import { expect, test } from '@playwright/test'
 
-const apiBase = 'http://localhost:8080'
-
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
+  await page.waitForFunction(() => Boolean(document.querySelector('#__nuxt')?.__vue_app__))
 })
 
 test('login stores the access token and displays the authenticated account', async ({ page }) => {
-  await page.route(`${apiBase}/api/v1/auth/login`, async (route) => {
+  await page.route('**/api/v1/auth/login', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ access_token: 'test-user-access-token' }),
     })
   })
-  await page.route(`${apiBase}/api/v1/auth/me`, async (route) => {
+  await page.route('**/api/v1/auth/me', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -33,7 +32,7 @@ test('login stores the access token and displays the authenticated account', asy
 })
 
 test('login displays a useful error when the API rejects credentials', async ({ page }) => {
-  await page.route(`${apiBase}/api/v1/auth/login`, async (route) => {
+  await page.route('**/api/v1/auth/login', async (route) => {
     await route.fulfill({
       status: 401,
       contentType: 'application/json',
@@ -45,7 +44,7 @@ test('login displays a useful error when the API rejects credentials', async ({ 
   await page.getByLabel('密码').fill('incorrect-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
 
-  await expect(page.getByText('invalid_credentials')).toBeVisible()
+  await expect(page.locator('.error')).toHaveText('invalid_credentials')
   await expect(page.getByRole('heading', { name: '登录控制台' })).toBeVisible()
 })
 
