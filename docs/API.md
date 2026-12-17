@@ -37,7 +37,11 @@ Header：`Authorization: Bearer <access_token>`
 {"command":"up"}
 ```
 
-允许命令：`up`、`down`、`left`、`right`、`enter`、`back`、`home`、`volume_up`、`volume_down`、`mute`。设备收到并 ACK 时返回 HTTP 200；4 秒内未收到 ACK 时返回 HTTP 202（pending）；设备离线返回 409；非本人设备返回 404。固定命令白名单不接受任意 shell 或系统命令。真实 Android TV 当前可执行返回、主页和媒体音量控制；方向键与确认键仍受系统/厂商权限限制。
+允许命令：`up`、`down`、`left`、`right`、`enter`、`back`、`home`、`volume_up`、`volume_down`、`mute`。设备收到并 ACK 时返回 HTTP 200；4 秒内未收到 ACK 时返回 HTTP 202（pending）；设备离线返回 409；非本人设备返回 404。固定命令白名单不接受任意 shell 或系统命令。
+
+服务端向电视发送的 `remote.command` 消息包含 `command_id`、`session_id`、`command` 和 `created_at`。电视端必须校验消息中的 `session_id` 与本机当前批准的会话完全一致；旧会话或无会话的命令不执行，并返回不支持/未授权状态。该校验用于阻止会话切换期间迟到的遥控消息。
+
+真实 Android TV 当前可执行返回、主页和媒体音量控制；方向键与确认键仍受系统/厂商权限限制。
 
 ## 设备 WebSocket
 
