@@ -109,7 +109,7 @@ test('remote controls stay locked until TV approval and stop after the session e
   await expect(page.getByText(/Windows 模拟器已接收/).first()).toBeVisible()
 
   await page.getByRole('button', { name: '结束控制' }).click()
-  await expect(page.getByText('已结束')).toBeVisible()
+  await expect(page.getByText('已结束', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '上' })).toBeDisabled()
   expect(commands).toEqual(['up'])
 })
