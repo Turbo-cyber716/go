@@ -353,8 +353,11 @@ class MainActivity : Activity() {
                         }
                         "remote.command" -> {
                             val commandId = message.optString("command_id")
+                            val commandSessionId = message.optString("session_id")
                             val command = message.optString("command")
-                            val executed = activeControlSessionId != null && RemoteAccessibilityService.active?.execute(command) == true
+                            val executed = !commandSessionId.isBlank() &&
+                                commandSessionId == activeControlSessionId &&
+                                RemoteAccessibilityService.active?.execute(command) == true
                             val ackStatus = if (executed) "executed" else "unsupported_or_permission_disabled"
                             runOnUiThread { appendLog("遥控指令：$command，结果：$ackStatus") }
                             webSocket.send(JSONObject().put("type", "command.ack").put("command_id", commandId).put("status", ackStatus).toString())
